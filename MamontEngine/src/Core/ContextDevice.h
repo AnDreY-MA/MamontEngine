@@ -80,6 +80,7 @@ namespace MamontEngine
         Texture CascadeDepthImage;
         std::array<Texture, MAX_POINT_LIGHT> PointLightShadowMaps;
         std::vector<VkImageView>             PointShadowMapImageViews;
+        std::array<Texture, MAX_SPOT_LIGHT>  SpotShadowImages;
 
         MSwapchain Swapchain;
 

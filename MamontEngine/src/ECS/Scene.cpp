@@ -31,6 +31,7 @@
 #include "ECS/Components/MeshComponent.h"
 #include "ECS/Components/DirectionLightComponent.h"
 #include "ECS/Components/PointLightComponent.h"
+#include "ECS/Components/SpotLightComponent.h"
 #include "ECS/Components/CameraComponent.h"
 #include "ECS/Components/RigidbodyComponent.h"
 #include "ECS/Components/ScriptComponent.h"
@@ -72,7 +73,8 @@ FINISH_REFLECT()
 #define ALL_COMPONENTS(serializer) get<IDComponent>(serializer).get<TagComponent>(serializer).get<TransformComponent>(serializer) \
         .get<MeshComponent>(serializer)                                                                                                                    \
             .get<DirectionLightComponent>(serializer)                                                                                                          \
-            .get<PointLightComponent>(serializer)                                                                                                                        \
+            .get<PointLightComponent>(serializer)     \
+            .get<SpotLightComponent>(serializer)                                   \
             .get<RigidbodyComponent>(serializer)                                                                                                               \
             .get<HeroPhysics::BoxCollision>(serializer)                                                                                                        \
             .get<HeroPhysics::SphereCollision>(serializer) \

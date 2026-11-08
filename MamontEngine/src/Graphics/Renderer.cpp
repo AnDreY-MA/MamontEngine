@@ -19,6 +19,7 @@
 #include "Graphics/Devices/LogicalDevice.h"
 #include "Graphics/Pass/CascadeShadowPass.h"
 #include "Graphics/Pass/PointShadowPass.h"
+#include "Graphics/Pass/SpotShadowPass.h"
 #include "Graphics/Pass/PickPass.h"
 #include "Graphics/Pass/SkyPass.h"
 #include "Graphics/DebugRenderer.h"
@@ -42,6 +43,8 @@ namespace MamontEngine
 
         m_PointShadowPass = std::make_unique<PointShadowPass>(m_DeviceContext.PointLightShadowMaps);
 
+        m_SpotShadowPass = std::make_shared<SpotShadowPass>();
+
         //m_PickPass = std::make_unique<PickPass>();
         InitPipelines();
 
@@ -57,7 +60,7 @@ namespace MamontEngine
 
     void Renderer::InitSceneRenderer(const std::shared_ptr<Scene> &inScene)
     {
-        m_SceneRenderer = std::make_shared<SceneRenderer>(inScene, m_CascadeShadowPass);
+        m_SceneRenderer = std::make_shared<SceneRenderer>(inScene, m_CascadeShadowPass, m_SpotShadowPass);
     }
 
     void Renderer::InitImGuiRenderer(const std::shared_ptr<ImGuiLayer>& inLayer)
@@ -84,6 +87,8 @@ namespace MamontEngine
 
         m_SkyPass->CreatePipeline(skyLayouts, inImageFormats);
         m_CascadeShadowPass->CreatePipeline(layouts, m_DeviceContext.CascadeDepthImage.ImageFormat);
+        m_PointShadowPass->CreatePipeline(layouts, m_DeviceContext.CascadeDepthImage.ImageFormat);
+        m_SpotShadowPass->CreatePipeline(layouts, m_DeviceContext.CascadeDepthImage.ImageFormat);
 
         DebugRenderer::Init(device, layouts);
 
@@ -118,12 +123,11 @@ namespace MamontEngine
 
         
         if (const auto &lightData = m_SceneRenderer->GetLightData(); 
-            lightData.HasDirectionLight || lightData.PointLightingCount > 0)
+            lightData.HasDirectionLight || lightData.PointLightingCount > 0 || lightData.SpotLightCount > 0)
         {
             VkCommandBuffer shadowCommandBuffer = currentFrame.ShadowCommandBuffer;
 
             RenderShadows(shadowCommandBuffer);
-            //secondaryCommandBuffers.push_back(shadowCommandBuffer);
             vkCmdExecuteCommands(cmd, 1, &shadowCommandBuffer);
         }
 
@@ -231,23 +235,29 @@ namespace MamontEngine
         const auto start = std::chrono::high_resolution_clock::now();
         const auto &currentFrame = m_DeviceContext.GetCurrentFrame();
 
-
         const auto &lightData = m_SceneRenderer->GetLightData();
 
         const std::pair<VkDescriptorSet, VkDescriptorSet> descriptors{currentFrame.GlobalDescriptor, m_DeviceContext.BindlessDescritporSet};
         
         if (lightData.HasDirectionLight)
         {
-            PROFILE_ZONE("Cascade Shadow Pas");
+            PROFILE_ZONE("Cascade Shadow Pass");
 
             m_CascadeShadowPass->Render(inCmd, descriptors, m_SceneRenderer->GetDrawContext(), m_SceneRenderer->GetGPUSceneData().Viewproj);
         }
         
         if (lightData.PointLightingCount > 0)
         {
-            PROFILE_ZONE("Point Shadow Pas");
+            PROFILE_ZONE("Point Shadow Pass");
 
             m_PointShadowPass->Render(inCmd, descriptors, m_SceneRenderer->GetDrawContext(), m_SceneRenderer->GetGPUSceneData().Viewproj);
+        }
+
+        if (lightData.SpotLightCount > 0)
+        {
+            PROFILE_ZONE("Spot Shadow Pass");
+
+            m_SpotShadowPass->Render(inCmd, descriptors, m_SceneRenderer->GetDrawContext(), m_SceneRenderer->GetGPUSceneData().Viewproj);
         }
 
         const auto end     = std::chrono::high_resolution_clock::now();
@@ -307,6 +317,8 @@ namespace MamontEngine
         m_CascadeShadowPass->UpdateCascade(m_SceneRenderer->GetCamera(), m_SceneRenderer->GetLightData().DirectLight.Direction);
 
         m_PointShadowPass->UpdateLights(m_SceneRenderer->GetCamera(), m_SceneRenderer->GetLightData());
+
+        m_SpotShadowPass->UpdateLights(m_SceneRenderer->GetLightData());
     }
 
     void Renderer::DestroyPipelines()

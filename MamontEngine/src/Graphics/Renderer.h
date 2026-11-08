@@ -12,13 +12,15 @@ namespace MamontEngine
     class Camera;
     class Scene;
     class Model;
-    class CascadeShadowPass;
-    class PointShadowPass;
     class PickPass;
     class SkyPass;
     class ImGuiLayer;
     class RenderPipeline;
     class SceneRenderer;
+
+    class CascadeShadowPass;
+    class PointShadowPass;
+    class SpotShadowPass;
 
     struct RenderStats
     {
@@ -90,6 +92,7 @@ namespace MamontEngine
 
         std::shared_ptr<CascadeShadowPass> m_CascadeShadowPass;
         std::unique_ptr<PointShadowPass> m_PointShadowPass;
+        std::shared_ptr<SpotShadowPass>    m_SpotShadowPass;
         std::unique_ptr<PickPass>        m_PickPass;
         std::unique_ptr<SkyPass>         m_SkyPass;
 

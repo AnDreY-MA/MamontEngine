@@ -38,32 +38,11 @@ float filterPCF(sampler2DArray shadowMap, vec4 sc, uint cascadeIndex)
   }
   return shadowFactor / count;
 }
-/*
-uint GetCascadeIndex(vec3 viewPos)
-{
-  uint cascadeIndex = 0;
-  for (uint i = 0; i < SHADOW_MAP_CASCADE_COUNT - 1; ++i)
-  {
-    if (viewPos.z < cascadeShadows.CascadeSplits[i])
-    {
-      cascadeIndex = i + 1;
-    }
-  }
 
-  return cascadeIndex;
-}*/
-
-float GetPointShadowDepth(vec3 fragPos, vec3 lightPos, float lightNearPlane, float lightFarPlane)
-{
-    const float distanceToLight = length(fragPos - lightPos);
-
-    return (distanceToLight - lightNearPlane) / (lightFarPlane - lightNearPlane);
-}
 
 float calculatePointShadow(vec3 fragPos, vec3 lightPos, float dotNL, samplerCube shadowMap, float radius)
 {
-    vec3 fragToLight = fragPos - lightPos;
-    fragToLight.y = -fragToLight.y;
+    const vec3 fragToLight = fragPos - lightPos;
 
     const float currentDepth = length(fragToLight);
     const float bias = max(0.05 * (1.0 - dotNL), 0.05);

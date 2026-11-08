@@ -14,6 +14,7 @@ namespace MamontEngine
     constexpr uint32_t       SHADOW_MAP_FACE_IMAGE_SIZE{1024};
     constexpr uint32_t       SHADOW_FACE_NUM{6};
     constexpr uint32_t       MAX_POINT_LIGHT{8};
+    constexpr uint32_t       MAX_SPOT_LIGHT{8};
 
 	struct RenderObject
 	{
@@ -59,12 +60,6 @@ namespace MamontEngine
         float     DepthSplit{0.f};
     };
 
-    struct ShadowCascades
-    { 
-        std::array<glm::mat4, CASCADECOUNT> ViewProjectMatrixs{};
-        std::array<float, CASCADECOUNT>     DepthSpilts{};
-    };
-
     struct alignas(16) PointLight
     {
         glm::vec3 Position;
@@ -85,15 +80,37 @@ namespace MamontEngine
         uint32_t    CastShadow{1};
     };
 
+    struct alignas(16) SpotLight
+    {
+        glm::vec3 Position;
+        float     _pad0;
+        glm::vec3 Direction;
+        float     _pad1;
+        glm::vec3 Color;
+        float     _pad2;
+
+        float Radius;
+
+        float InnerAngle;
+        float OuterAngle;
+
+        uint32_t CastShadow{1};
+
+    };
+
     struct alignas(16) LightData
     {
         DirectionLight  DirectLight;           
-        uint32_t        HasDirectionLight;  
+        uint32_t        HasDirectionLight{0};  
 
         PointLight      PointLights[MAX_POINT_LIGHT];
-        uint32_t        PointLightingCount;
+        uint32_t        PointLightingCount{0};
+
+        SpotLight SpotLights[MAX_SPOT_LIGHT];
+        uint32_t  SpotLightCount{0};
 
         std::array<Cascade, CASCADECOUNT> Cascade;
+        std::array<glm::mat4, MAX_SPOT_LIGHT> SpotLightViewProj;
     };
 
 } // namespace MamontEngine

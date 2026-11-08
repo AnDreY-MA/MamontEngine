@@ -3,6 +3,7 @@
 #extension GL_GOOGLE_include_directive : require
 #extension GL_ARB_shader_viewport_layer_array : require
 #extension GL_EXT_debug_printf : require
+
 #include "include/Light.glsl"
 #include "include/PointShadowMap.glsl"
 
@@ -21,10 +22,11 @@ void main()
 
   if(gl_VertexIndex == 0)
   {
-	debugPrintfEXT("PointShadow viewProj = %v4f", PointLightConstants.LightBuffer.viewProj[PointLightConstants.BufferIndex]);
+	debugPrintfEXT("PointShadow viewProj 0 = %v4f", viewProj[0]);
+	debugPrintfEXT("PointShadow viewProj 1 = %v4f", viewProj[1]);
+	debugPrintfEXT("PointShadow viewProj 2 = %v4f", viewProj[2]);
+	debugPrintfEXT("PointShadow viewProj 3 = %v4f", viewProj[3]);
   }
-
-  //gl_Layer = gl_InstanceIndex;
 
   gl_Position = viewProj * worldPosition;
 

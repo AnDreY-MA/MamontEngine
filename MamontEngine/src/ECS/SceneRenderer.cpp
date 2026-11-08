@@ -10,6 +10,7 @@
 #include "ECS/Scene.h"
 #include "ECS/Components/DirectionLightComponent.h"
 #include "ECS/Components/PointLightComponent.h"
+#include "ECS/Components/SpotLightComponent.h"
 #include "ECS/Components/TransformComponent.h"
 #include "ECS/Components/CameraComponent.h"
 #include <glm/gtx/quaternion.hpp>
@@ -19,6 +20,7 @@
 #include "Graphics/Resources/Materials/MaterialAllocator.h"
 #include "Graphics/Frustum.h"
 #include "Graphics/Pass/CascadeShadowPass.h"
+#include "Graphics/Pass/SpotShadowPass.h"
 
 namespace
 {
@@ -75,18 +77,35 @@ namespace MamontEngine
 {
     constexpr int MAX_RENDER_OBJECTS = 10000;
     SceneRenderer::SceneRenderer(const std::shared_ptr<Scene>           &inScene,
-                                 const std::shared_ptr<CascadeShadowPass> &inDirectPass) 
-        : m_Scene(inScene), m_DirectShadowPass(inDirectPass)
+                                 const std::shared_ptr<CascadeShadowPass> &inDirectPass,
+                                 const std::shared_ptr<SpotShadowPass>    &inSpotPass) 
+        : m_Scene(inScene), m_DirectShadowPass(inDirectPass), m_SpotShadowPass(inSpotPass)
     {
         m_EditorCamera = std::make_shared<Camera>();
         m_ActiveCamera = m_EditorCamera;
 
         m_DrawContext.OpaqueSurfaces.reserve(MAX_RENDER_OBJECTS);
         m_DrawContext.TransparentSurfaces.reserve(MAX_RENDER_OBJECTS / 2);
+
+        auto &registry = m_Scene->GetRegistry();
+        registry.on_construct<DirectionLightComponent>().connect<&SceneRenderer::OnDirectLightAdded>(*this);
+        registry.on_destroy<DirectionLightComponent>().connect<&SceneRenderer::OnDirectLightRemoved>(*this);
+        registry.on_construct<PointLightComponent>().connect<&SceneRenderer::OnPointLightAdded>(*this);
+        registry.on_destroy<PointLightComponent>().connect<&SceneRenderer::OnPointLightRemoved>(*this);
+        registry.on_construct<SpotLightComponent>().connect<&SceneRenderer::OnSpotLightAdded>(*this);
+        registry.on_destroy<SpotLightComponent>().connect<&SceneRenderer::OnSpotLightRemoved>(*this);
     }
 
     SceneRenderer::~SceneRenderer()
     {
+        auto &registry = m_Scene->GetRegistry();
+        registry.on_construct<DirectionLightComponent>().disconnect<&SceneRenderer::OnDirectLightAdded>(*this);
+        registry.on_destroy<DirectionLightComponent>().disconnect<&SceneRenderer::OnDirectLightRemoved>(*this);
+        registry.on_construct<PointLightComponent>().disconnect<&SceneRenderer::OnPointLightAdded>(*this);
+        registry.on_destroy<PointLightComponent>().disconnect<&SceneRenderer::OnPointLightRemoved>(*this);
+        registry.on_construct<SpotLightComponent>().disconnect<&SceneRenderer::OnSpotLightAdded>(*this);
+        registry.on_destroy<SpotLightComponent>().disconnect<&SceneRenderer::OnSpotLightRemoved>(*this);
+
         m_DrawContext.Clear();
     }
 
@@ -223,15 +242,10 @@ namespace MamontEngine
         m_SceneData.NearPlane      = m_EditorCamera->GetNearClip();
         m_SceneData.FarPlane = m_EditorCamera->GetFarClip();
 
-        {
-            const auto &viewDirectionLight = sceneRegistry.view<const DirectionLightComponent>();
-            m_LightData.HasDirectionLight  = !viewDirectionLight.empty();
-        }
-
-        {
+        /*{
             const auto &viewPointLight = sceneRegistry.view<const PointLightComponent>();
             m_LightData.PointLightingCount                = viewPointLight.size();
-        }
+        }*/
 
         if (m_LightData.HasDirectionLight)
         {
@@ -269,6 +283,27 @@ namespace MamontEngine
                         ++indexLight;
                     });
 
+        }
+
+        if (m_LightData.SpotLightCount > 0)
+        {
+            const auto &viewSpotLight = sceneRegistry.view<const SpotLightComponent, const TransformComponent>();
+
+            uint32_t indexLight = 0;
+            viewSpotLight.each(
+                    [&](const SpotLightComponent &ligthComponent, const TransformComponent &transform)
+                    {
+                        auto &light       = m_LightData.SpotLights[indexLight];
+                        light.Position    = transform.GetPosition();
+                        light.Direction   = transform.GetForwardVector();
+                        light.Color       = ligthComponent.GetColor();
+                        light.Radius      = ligthComponent.Radius;
+                        light.InnerAngle  = ligthComponent.InnerAngle;
+                        light.OuterAngle  = ligthComponent.OuterAngle;
+                        ++indexLight;
+                    });
+
+            m_LightData.SpotLightViewProj = m_SpotShadowPass.lock()->GetLightViewProj();
         }
 
         auto meshes = sceneRegistry.view<MeshComponent, TransformComponent>();
@@ -318,6 +353,59 @@ namespace MamontEngine
             DebugRenderer::Update();
 
         }
+    }
+
+    void SceneRenderer::OnDirectLightAdded(entt::registry &registry, entt::entity entity)
+    {
+        if (m_LightData.HasDirectionLight >= 1)
+        {
+            Log::Warn("OnDirectLightAdded: already have direct light");
+            return;
+        }
+
+        const auto directLightView = registry.view<DirectionLightComponent>();
+        Log::Info("OnDirectLightChanged, empty: {}", directLightView.size());
+
+        m_LightData.HasDirectionLight = 1;
+    }
+
+    void SceneRenderer::OnDirectLightRemoved(entt::registry &registry, entt::entity entity)
+    {
+        const auto directLightView = registry.view<DirectionLightComponent>();
+
+        m_LightData.HasDirectionLight = 0;
+    }
+    
+    void SceneRenderer::OnPointLightAdded(entt::registry &registry, entt::entity entity)
+    {
+        if (m_LightData.PointLightingCount > MAX_POINT_LIGHT)
+        {
+            Log::Warn("OnPointLightAdded: point light more than constant MAX_POINT_LIGHT");
+            return;
+        }
+
+        m_LightData.PointLightingCount += 1;
+    }
+
+    void SceneRenderer::OnPointLightRemoved(entt::registry &registry, entt::entity entity)
+    {
+        m_LightData.PointLightingCount -= 0;
+    }
+
+    void SceneRenderer::OnSpotLightAdded(entt::registry &registry, entt::entity entity)
+    {
+        if (m_LightData.PointLightingCount > MAX_POINT_LIGHT)
+        {
+            Log::Warn("OnPointLightAdded: point light more than constant MAX_POINT_LIGHT");
+            return;
+        }
+
+        m_LightData.SpotLightCount += 1;
+    }
+
+    void SceneRenderer::OnSpotLightRemoved(entt::registry &registry, entt::entity entity)
+    {
+        m_LightData.SpotLightCount -= 0;
     }
 
 } // namespace MamontEngine

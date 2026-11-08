@@ -3,6 +3,8 @@
 #include <Core/Camera.h>
 
 #include <Graphics/Vulkan/Pipelines/RenderPipeline.h>
+#include <entt/entt.hpp>
+
 
 namespace MamontEngine
 {
@@ -19,11 +21,12 @@ namespace MamontEngine
 
     class Scene;
     class CascadeShadowPass;
+    class SpotShadowPass;
 
     class SceneRenderer
     {
     public:
-        SceneRenderer(const std::shared_ptr<Scene>& inScene, const std::shared_ptr<CascadeShadowPass>& inDirectPass);
+        SceneRenderer(const std::shared_ptr<Scene>& inScene, const std::shared_ptr<CascadeShadowPass>& inDirectPass, const std::shared_ptr<SpotShadowPass>& inSpotPass);
 
         ~SceneRenderer();
 
@@ -68,12 +71,23 @@ namespace MamontEngine
         inline uint32_t GetDrawObjectCount() const { return m_DrawObjectCount; }
 
     private:
+        void OnDirectLightAdded(entt::registry &registry, entt::entity entity);
+        void OnDirectLightRemoved(entt::registry &registry, entt::entity entity);
+
+        void OnPointLightAdded(entt::registry &registry, entt::entity entity);
+        void OnPointLightRemoved(entt::registry &registry, entt::entity entity);
+        
+        void OnSpotLightAdded(entt::registry &registry, entt::entity entity);
+        void OnSpotLightRemoved(entt::registry &registry, entt::entity entity);
+
+    private:
         std::shared_ptr<Scene>     m_Scene;
 
         std::shared_ptr<Camera>    m_EditorCamera;
         std::shared_ptr<Camera>    m_ActiveCamera;
 
         std::weak_ptr<CascadeShadowPass> m_DirectShadowPass;
+        std::weak_ptr<SpotShadowPass> m_SpotShadowPass;
 
         DrawContext                m_DrawContext;
 

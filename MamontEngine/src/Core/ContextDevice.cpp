@@ -163,7 +163,7 @@ namespace MamontEngine
             
                                                                  .shaderInt64               = VK_TRUE};
 
-         VkPhysicalDeviceFeatures2 deviceFeatures2{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = nullptr, .features = deviceFeatures};
+        VkPhysicalDeviceFeatures2 deviceFeatures2{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = nullptr, .features = deviceFeatures};
 
 
         constexpr VkPhysicalDeviceVulkan14Features features14 = {
@@ -239,7 +239,7 @@ namespace MamontEngine
                                                            //.add_required_extension_features(robustness2Features)
                                                            .select()
                                                            .value();
-        fmt::print("Name {}", physicalDevice.name);
+        fmt::print("Physical Device: {}", physicalDevice.name);
 
         vkb::DeviceBuilder deviceBuilder{physicalDevice};
 
@@ -251,10 +251,14 @@ namespace MamontEngine
         m_GraphicsQueue       = vkbDevice.get_queue(vkb::QueueType::graphics).value();
         m_GraphicsQueueFamily = vkbDevice.get_queue_index(vkb::QueueType::graphics).value();
 
-        const VmaAllocatorCreateInfo allocatorInfo = {.flags          = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT,
-                                                      .physicalDevice = PhysicalDevice::GetDevice(),
-                                                      .device         = LogicalDevice::GetDevice(),
-                                                      .instance       = Instance};
+        const VmaAllocatorCreateInfo allocatorInfo = {.flags          = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT |
+                                                                        VMA_ALLOCATOR_CREATE_EXT_MEMORY_PRIORITY_BIT | 
+                                                                        VMA_ALLOCATOR_CREATE_KHR_MAINTENANCE4_BIT |
+                                                                        VMA_ALLOCATOR_CREATE_KHR_MAINTENANCE5_BIT,
+            .physicalDevice = PhysicalDevice::GetDevice(),
+            .device         = LogicalDevice::GetDevice(),
+            .instance       = Instance
+        };
         Allocator::Init(allocatorInfo);
 
         InitSwapchain(inWindow->GetExtent());
@@ -291,6 +295,11 @@ namespace MamontEngine
         bool bindlessSupported = indexing_features.descriptorBindingPartiallyBound && indexing_features.runtimeDescriptorArray;
 
         Log::Info("bindlessSupported: {}", bindlessSupported);
+
+        VkPhysicalDeviceProperties physicalProperties;
+        vkGetPhysicalDeviceProperties(PhysicalDevice::GetDevice(), &physicalProperties);
+
+        fmt::println("max push constants size: {}", physicalProperties.limits.maxPushConstantsSize);
 
     }
 
@@ -545,8 +554,6 @@ namespace MamontEngine
             frame.SceneDataBuffer.Address                     = vkGetBufferDeviceAddress(LogicalDevice::GetDevice(), &deviceAddressInfo);
             
             frame.LightDataBuffer.Create(sizeof(LightData), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, VMA_MEMORY_USAGE_CPU_TO_GPU);
-
-            //frame.CascadeMatrixBuffer.Create(sizeof(ShadowCascades), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, VMA_MEMORY_USAGE_CPU_TO_GPU);
         }
     }
 
@@ -589,6 +596,7 @@ namespace MamontEngine
             builder.AddBinding(4, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
             builder.AddBinding(5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
             builder.AddBinding(6, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, PointLightShadowMaps.size());
+            builder.AddBinding(7, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MAX_SPOT_LIGHT);
             GPUSceneDataDescriptorLayout = builder.Build(device, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT);
         }
 
@@ -596,6 +604,8 @@ namespace MamontEngine
         std::cerr << "RenderDescriptorLayout: " << RenderDescriptorLayout << std::endl;
 
         constexpr size_t lightDataSize = sizeof(LightData);
+
+        
 
         for (auto &frame : m_Frames)
         {
@@ -640,7 +650,6 @@ namespace MamontEngine
 
             std::vector<VkDescriptorImageInfo> pointInfos;
             pointInfos.reserve(MAX_POINT_LIGHT);
-
             for (const auto &shadowMap : PointLightShadowMaps)
             {
                 VkDescriptorImageInfo info{};
@@ -649,7 +658,21 @@ namespace MamontEngine
                 info.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
                 pointInfos.push_back(info);
             }
+
+            std::vector<VkDescriptorImageInfo> spotInfos;
+            spotInfos.reserve(MAX_SPOT_LIGHT);
+            for (const auto &shadowImage : SpotShadowImages)
+            {
+                const VkDescriptorImageInfo info{
+                        .sampler = shadowImage.Sampler, .imageView = shadowImage.ImageView, .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL};
+                spotInfos.push_back(info);
+            }
+            
             writer.WriteImageArray(6, pointInfos, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
+
+            
+            writer.WriteImageArray(7, spotInfos, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
+
 
             writer.UpdateSet(device, globalDescriptor);
 
@@ -793,10 +816,10 @@ namespace MamontEngine
     void VkContextDevice::InitShadowImages()
     {
         const VkDevice device = LogicalDevice::GetDevice();
+        const VkFormat depthFormat = Utils::FindDepthFormat(PhysicalDevice::GetDevice());
 
         // CascadeImage
         {
-            const VkFormat       depthFormat = Utils::FindDepthFormat(PhysicalDevice::GetDevice());
             constexpr VkExtent3D shadowImageExtent{SHADOWMAP_DIMENSION, SHADOWMAP_DIMENSION, 1};
 
             auto imageInfo = vkinit::image_create_info(
@@ -850,12 +873,12 @@ namespace MamontEngine
         // Create Point Shadow Image
         PointShadowMapImageViews.resize(SHADOW_FACE_NUM * MAX_POINT_LIGHT);
         uint32_t j = 0;
-        const VkFormat pointDepthFormat = Utils::FindDepthFormat(PhysicalDevice::GetDevice());
         constexpr VkExtent3D shadowImageExtent{SHADOW_MAP_FACE_IMAGE_SIZE, SHADOW_MAP_FACE_IMAGE_SIZE, 1};
 
         for (auto& shadowMap : PointLightShadowMaps)
         {
-            auto imageInfo = vkinit::image_create_info(pointDepthFormat, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, shadowImageExtent);
+            auto imageInfo =
+                    vkinit::image_create_info(depthFormat, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, shadowImageExtent);
 
             imageInfo.flags = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
 
@@ -876,9 +899,9 @@ namespace MamontEngine
             });*/
 
             shadowMap.ImageExtent   = shadowImageExtent;
-            shadowMap.ImageFormat = pointDepthFormat;
+            shadowMap.ImageFormat = depthFormat;
 
-            auto imageViewInfo = vkinit::imageviewCreateInfo(pointDepthFormat, shadowMap.Image, VK_IMAGE_ASPECT_DEPTH_BIT, 0, 6, VK_IMAGE_VIEW_TYPE_CUBE);
+            auto imageViewInfo = vkinit::imageviewCreateInfo(depthFormat, shadowMap.Image, VK_IMAGE_ASPECT_DEPTH_BIT, 0, 6, VK_IMAGE_VIEW_TYPE_CUBE);
             imageViewInfo.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 6};
 
             VK_CHECK(vkCreateImageView(device, &imageViewInfo, nullptr, &shadowMap.ImageView));
@@ -889,7 +912,7 @@ namespace MamontEngine
                         .sType    = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
                         .image    = shadowMap.Image,
                         .viewType = VK_IMAGE_VIEW_TYPE_2D,
-                        .format   = pointDepthFormat,
+                        .format   = depthFormat,
                         .subresourceRange =
                                 VkImageSubresourceRange{
                                         .aspectMask     = VK_IMAGE_ASPECT_DEPTH_BIT,
@@ -923,6 +946,51 @@ namespace MamontEngine
             std::cerr << "Point Image: " << shadowMap.Image << std::endl;
 
             j++;
+        }
+
+        for (auto &spotImage : SpotShadowImages)
+        {
+            VkSampler           spotSampler{VK_NULL_HANDLE};
+            VkSamplerCreateInfo samplerInfo{.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, .pNext = nullptr};
+            samplerInfo.magFilter     = VK_FILTER_LINEAR;
+            samplerInfo.minFilter     = VK_FILTER_LINEAR;
+            samplerInfo.mipmapMode    = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+            samplerInfo.addressModeU  = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+            samplerInfo.addressModeV  = samplerInfo.addressModeU;
+            samplerInfo.addressModeW  = samplerInfo.addressModeU;
+            samplerInfo.mipLodBias    = 0.0f;
+            samplerInfo.maxAnisotropy = 1.0f;
+            samplerInfo.minLod        = 0.0f;
+            samplerInfo.maxLod        = 1.0f;
+            samplerInfo.borderColor   = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
+            samplerInfo.compareEnable = VK_TRUE;
+            samplerInfo.compareOp     = VK_COMPARE_OP_LESS_OR_EQUAL;
+            vkCreateSampler(device, &samplerInfo, nullptr, &spotSampler);
+
+            constexpr VkExtent3D size = {.width = SHADOWMAP_DIMENSION, .height = SHADOWMAP_DIMENSION, .depth = 1};
+            VkImageCreateInfo    info{.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+            info.imageType     = VK_IMAGE_TYPE_2D;
+            info.extent        = size;
+            info.mipLevels     = 1;
+            info.arrayLayers   = 1; 
+            info.format        = depthFormat;
+            info.tiling        = VK_IMAGE_TILING_OPTIMAL;
+            info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+            info.usage         = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+            info.samples       = VK_SAMPLE_COUNT_1_BIT;
+            info.sharingMode   = VK_SHARING_MODE_EXCLUSIVE;
+
+            VmaAllocationCreateInfo allocInfo{.usage = VMA_MEMORY_USAGE_GPU_ONLY, .requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT};
+            VK_CHECK(vmaCreateImage(Allocator::GetAllocator(), &info, &allocInfo, &spotImage.Image, &spotImage.Allocation, &spotImage.Info));
+
+            const VkImageViewCreateInfo viewInfo =
+                    vkinit::imageviewCreateInfo(depthFormat, spotImage.Image, VK_IMAGE_ASPECT_DEPTH_BIT, 1, 1, VK_IMAGE_VIEW_TYPE_2D);
+            
+            vkCreateImageView(device, &viewInfo, nullptr, &spotImage.ImageView);
+
+            spotImage.Sampler = spotSampler;
+
+            
         }
         
     }
@@ -1032,6 +1100,11 @@ namespace MamontEngine
     void VkContextDevice::DestroyShadowImages()
     {
         CascadeDepthImage.Destroy();
+
+        for (auto& spotImage : SpotShadowImages)
+        {
+            spotImage.Destroy();
+        }
 
         const auto &device = LogicalDevice::GetDevice();
 

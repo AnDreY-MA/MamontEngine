@@ -13,6 +13,8 @@
 #include "Core/Log.h"
 #include "Core/Engine.h"
 #include <Graphics/Shader/ShaderModule.h>
+#include <glm/gtx/string_cast.hpp>
+#include "Graphics/Resources/Materials/MaterialAllocator.h"
 
 namespace
 {
@@ -86,6 +88,8 @@ namespace MamontEngine
         VkDeviceAddress ShadowMapBufferAddress{0};
         uint32_t        BufferIndex{0};
         uint32_t        LightIndex{0};
+        VkDeviceAddress MaterialBuffer{0};
+        uint32_t MaterialIndex{0};
     };
 
     struct CubeFace
@@ -110,7 +114,6 @@ namespace MamontEngine
             buffer.Address                                    = vkGetBufferDeviceAddress(LogicalDevice::GetDevice(), &deviceAddressInfo);
         }
 
-        
         for (auto& sBuffer : m_StagingBuffers)
         {
             sBuffer = CreateStagingBuffer(shadowBufferSize);
@@ -165,12 +168,12 @@ namespace MamontEngine
 
         constexpr VkExtent2D extent = {.width = SHADOW_MAP_FACE_IMAGE_SIZE, .height = SHADOW_MAP_FACE_IMAGE_SIZE};
         const auto           currentFrame = MEngine::Get().GetContextDevice().GetFrame();
+        const auto           materialBufferAddress{MaterialAllocator::GetBufferAddess()};
 
         UploadDataToBuffer(cmd, (void *)m_ShadowFaceCubes.data(), m_Buffer[currentFrame], m_StagingBuffers[currentFrame], sizeof(m_ShadowFaceCubes), 0);
 
         const auto draw = [&](const RenderObject &r, uint32_t lightCount, uint32_t faceIndex)
         {
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_Pipeline->Layout, 1, 1, &globalDescriptor.second, 0, nullptr);
 
             vkCmdBindIndexBuffer(cmd, r.IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
 
@@ -179,7 +182,9 @@ namespace MamontEngine
                     .VertexBuffer = r.VertexAddress, 
                     .ShadowMapBufferAddress = m_Buffer[currentFrame].Address,
                     .BufferIndex = lightCount * SHADOW_FACE_NUM + faceIndex,
-                    .LightIndex = lightCount
+                    .LightIndex = lightCount,
+                    .MaterialBuffer = materialBufferAddress,
+                    .MaterialIndex = r.MaterialIndex
             };
 
             constexpr uint32_t constantsSize{static_cast<uint32_t>(sizeof(PointShadowConstants))};
@@ -193,11 +198,10 @@ namespace MamontEngine
         for (uint32_t l = 0; l < m_LightCount; ++l)
         {
             const Texture &shadowImage = shadowCubeImages[l];
-            
+            VkUtil::PipelineBarrier(cmd, shadowImage.Image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
             for (uint32_t faceIndex = 0; faceIndex < SHADOW_FACE_NUM; ++faceIndex)
             {
-                VkUtil::PipelineBarrier(
-                        cmd, shadowImage.Image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
+                
                 VkRenderingAttachmentInfo depthAttachment =
                         vkinit::depth_attachment_info(contextDevice.PointShadowMapImageViews[l * SHADOW_FACE_NUM + faceIndex]);
                 depthAttachment.clearValue.depthStencil   = {1.f, 0};
@@ -222,6 +226,7 @@ namespace MamontEngine
 
                 vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_Pipeline->Pipeline);
                 vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_Pipeline->Layout, 0, 1, &globalDescriptor.first, 0, nullptr);
+                vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_Pipeline->Layout, 1, 1, &globalDescriptor.second, 0, nullptr);
 
                 for (const auto &object : inDrawContext.OpaqueSurfaces)
                 {
@@ -229,11 +234,10 @@ namespace MamontEngine
                 }
 
                 vkCmdEndRendering(cmd);
-                VkUtil::PipelineBarrier(cmd,
-                                                shadowImage.Image,
-                                                VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
-                                                VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
+                
             }
+
+            VkUtil::PipelineBarrier(cmd, shadowImage.Image, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
             
         }
 
@@ -312,7 +316,7 @@ namespace MamontEngine
             const auto &light = inLightData.PointLights[i];
 
             glm::mat4 proj = glm::perspectiveRH_ZO(glm::radians(90.f), 1.f, PointShadowNearPlane, light.Radius);
-            proj[1][1] *= -1.0f;
+            //proj[1][1] *= -1.0f;
 
             /*for (uint32_t faceIndex = 0; faceIndex < SHADOW_FACE_NUM; ++faceIndex)
             {
