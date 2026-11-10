@@ -15,8 +15,8 @@ namespace MamontEngine
         glm::mat4 Viewproj{glm::mat4(0.f)};
         glm::vec3 CameraPosition{glm::vec3(0.0)};
 
-        float NearPlane{0.01f};
         float FarPlane{10.f};
+
     };
 
     class Scene;

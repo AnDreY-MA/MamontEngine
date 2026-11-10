@@ -166,7 +166,6 @@ VkRenderingAttachmentInfo MamontEngine::vkinit::depth_attachment_info(VkImageVie
     depthAttachment.imageView                     = view;
     depthAttachment.imageLayout                   = layout;
     depthAttachment.loadOp                        = loadOp;
-    depthAttachment.loadOp                        = VK_ATTACHMENT_LOAD_OP_CLEAR;
     depthAttachment.storeOp                       = VK_ATTACHMENT_STORE_OP_STORE;
     depthAttachment.clearValue.depthStencil.depth   = clearDepth;
     depthAttachment.clearValue.depthStencil.stencil = 0.f;

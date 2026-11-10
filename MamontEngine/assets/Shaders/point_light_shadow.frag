@@ -3,8 +3,8 @@
 #extension GL_ARB_shader_viewport_layer_array : require
 #extension GL_EXT_debug_printf : require
 
-#include "include/Light.glsl"
-#include "include/PointShadowMap.glsl"
+#include "include/light.glsl"
+#include "include/point_shadow.glsl"
 
 
 layout(location = 0) in vec4 inPos;

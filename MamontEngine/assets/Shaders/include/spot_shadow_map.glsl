@@ -6,13 +6,12 @@
 
 layout(push_constant) uniform constants
 {
-	mat4 Model;
+	mat4 render_matrix;
 	VertexBuffer vertexBuffer;
-
-	uint LightIndex;
 
 	MaterialBuffer materialBuffer;
 	uint materialIndex;
 
-	mat4 viewProj;
+	uint LightIndex;
+	float _pad0;
 } SpotShadowConstants;

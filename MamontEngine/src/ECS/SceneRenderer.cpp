@@ -239,7 +239,7 @@ namespace MamontEngine
         m_SceneData.View           = view;
         m_SceneData.Proj           = projection;
         m_SceneData.Viewproj       = projection * view;
-        m_SceneData.NearPlane      = m_EditorCamera->GetNearClip();
+       // m_SceneData.NearPlane      = m_EditorCamera->GetNearClip();
         m_SceneData.FarPlane = m_EditorCamera->GetFarClip();
 
         /*{
@@ -284,11 +284,13 @@ namespace MamontEngine
                     });
 
         }
+        const auto &viewSpotLight = sceneRegistry.view<const SpotLightComponent, const TransformComponent>();
+        m_LightData.SpotLightCount = viewSpotLight.size_hint();
 
         if (m_LightData.SpotLightCount > 0)
         {
-            const auto &viewSpotLight = sceneRegistry.view<const SpotLightComponent, const TransformComponent>();
-
+            auto spotPass      = m_SpotShadowPass.lock();
+            
             uint32_t indexLight = 0;
             viewSpotLight.each(
                     [&](const SpotLightComponent &ligthComponent, const TransformComponent &transform)
@@ -298,12 +300,13 @@ namespace MamontEngine
                         light.Direction   = transform.GetForwardVector();
                         light.Color       = ligthComponent.GetColor();
                         light.Radius      = ligthComponent.Radius;
-                        light.InnerAngle  = ligthComponent.InnerAngle;
-                        light.OuterAngle  = ligthComponent.OuterAngle;
+                        light.InnerAngle  = glm::radians(ligthComponent.InnerAngle);
+                        light.OuterAngle  = glm::radians(ligthComponent.OuterAngle);
                         ++indexLight;
                     });
+            spotPass->UpdateLights(m_LightData);
+            m_LightData.SpotLightViewProj = spotPass->GetLightViewProj();
 
-            m_LightData.SpotLightViewProj = m_SpotShadowPass.lock()->GetLightViewProj();
         }
 
         auto meshes = sceneRegistry.view<MeshComponent, TransformComponent>();
@@ -394,18 +397,18 @@ namespace MamontEngine
 
     void SceneRenderer::OnSpotLightAdded(entt::registry &registry, entt::entity entity)
     {
-        if (m_LightData.PointLightingCount > MAX_POINT_LIGHT)
+        /*if (m_LightData.PointLightingCount > MAX_POINT_LIGHT)
         {
             Log::Warn("OnPointLightAdded: point light more than constant MAX_POINT_LIGHT");
             return;
-        }
+        }*/
 
-        m_LightData.SpotLightCount += 1;
+       // m_LightData.SpotLightCount += 1;
     }
 
     void SceneRenderer::OnSpotLightRemoved(entt::registry &registry, entt::entity entity)
     {
-        m_LightData.SpotLightCount -= 0;
+        //m_LightData.SpotLightCount -= 0;
     }
 
 } // namespace MamontEngine

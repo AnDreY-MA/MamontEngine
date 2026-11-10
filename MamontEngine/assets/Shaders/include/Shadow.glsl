@@ -1,7 +1,22 @@
 #define SHADOW_MAP_CASCADE_COUNT 3
 #define SHADOW_OPACITY 0.5
 
+#define ambient 0.1
 
+float textureProj(sampler2D shadowMap, vec4 shadowCoord, vec2 offset)
+{
+    float shadow = 1.0;
+    float bias = 0.001;
+    const float shadowAmbient = 0.3;
+
+    if (shadowCoord.z > 0.0 && shadowCoord.z < 1.0) {
+        const float dist = texture(shadowMap, vec2(shadowCoord.xy + offset)).r;
+        if (shadowCoord.w > 0 && dist < shadowCoord.z - bias) {
+            shadow = shadowAmbient;
+        }
+    }
+    return shadow;
+}
 
 
 float textureProj(sampler2DArray shadowMap, vec4 shadowCoord, vec2 offset, uint cascadeIndex)

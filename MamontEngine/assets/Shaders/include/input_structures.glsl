@@ -2,7 +2,7 @@
 
 #include "vertex_data.glsl"
 #include "material.glsl"
-#include "Light.glsl"
+#include "light.glsl"
 #include "scene_data.glsl"
 
 

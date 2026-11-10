@@ -36,6 +36,8 @@ namespace MamontEditor
 		template <typename T>
         void AddPanel();
 
+		virtual void Resize() override;
+
 	protected:
         virtual void Begin() override;
         virtual void End() override;

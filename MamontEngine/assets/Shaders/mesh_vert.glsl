@@ -2,6 +2,7 @@
 
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_buffer_reference : require
+#extension GL_EXT_debug_printf : require
 
 #include "include/input_structures.glsl"
 
@@ -27,4 +28,14 @@ void main()
 
   gl_Position = PushConstants.sceneData.viewproj * worldPosition;
 
+/*  const mat4 viewSpotLight = PushConstants.sceneData.SpotLightViewProj[0];
+
+  if(gl_VertexIndex == 0)
+	{
+		debugPrintfEXT("gl_Position: %v4f", viewSpotLight[0]);
+		debugPrintfEXT("gl_Position: %v4f", viewSpotLight[1]);
+		debugPrintfEXT("gl_Position: %v4f", viewSpotLight[2]);
+		debugPrintfEXT("gl_Position: %v4f", viewSpotLight[3]);
+	}
+	*/
 }

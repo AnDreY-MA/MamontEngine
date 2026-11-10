@@ -16,25 +16,23 @@
 #include "Core/Log.h"
 #include "Utils/Utilities.h"
 
+#include "Graphics/DebugRenderer.h";
+
 
 namespace MamontEngine
 {
-    static VkFormat g_DepthFormat;
-    struct SpotConstants
+    struct SpotShadowPushConstant
     {
         glm::mat4       WorldMatrix{glm::mat4(1.f)};
         VkDeviceAddress VertexBuffer{0};
-
-        uint32_t        LightIndex{0};
         VkDeviceAddress MaterialBuffer{0};
         uint32_t        MaterialIndex{0};
-
-        glm::mat4 ViewProj{glm::mat4(1.f)};
+        uint32_t        LightIndex{0};
+        float           _pad0;
     };
 
     SpotShadowPass::SpotShadowPass()
     {
-        g_DepthFormat = Utils::FindDepthFormat(PhysicalDevice::GetDevice());
         
     }
 
@@ -50,25 +48,24 @@ namespace MamontEngine
     {
         PROFILE_FUNCTION();
 
-        Log::Info("SpotShadowPass::Render");
-
         const auto &contexDevice = MEngine::Get().GetContextDevice();
         const auto materialBufferAddress{MaterialAllocator::GetBufferAddess()};
+
+        const auto &currentFrame = contexDevice.GetCurrentFrame();
 
         const auto draw = [&](const RenderObject &r, uint32_t lightIndex)
         {
             vkCmdBindIndexBuffer(cmd, r.IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
 
-            const SpotConstants pushConstants {
-                .WorldMatrix = r.Transform,
+            const SpotShadowPushConstant pushConstants{
+                .WorldMatrix  = r.Transform,
                 .VertexBuffer = r.VertexAddress,
-                .LightIndex = lightIndex,
                 .MaterialBuffer = materialBufferAddress,
                 .MaterialIndex = r.MaterialIndex,
-                .ViewProj = m_ViewProjs[lightIndex]
+                .LightIndex = lightIndex
             };
 
-            constexpr uint32_t constantsSize{static_cast<uint32_t>(sizeof(SpotConstants))};
+            constexpr uint32_t constantsSize{static_cast<uint32_t>(sizeof(SpotShadowPushConstant))};
             vkCmdPushConstants(cmd, m_Pipeline->Layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, constantsSize, &pushConstants);
 
             vkCmdDrawIndexed(cmd, r.IndexCount, 1, r.FirstIndex, 0, 0);
@@ -78,7 +75,7 @@ namespace MamontEngine
             .sType                 = VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_RENDERING_INFO,
             .viewMask              = 0,
             .colorAttachmentCount  = 0,
-            .depthAttachmentFormat = g_DepthFormat,
+            .depthAttachmentFormat = VK_FORMAT_D32_SFLOAT,
             .rasterizationSamples  = VK_SAMPLE_COUNT_1_BIT
         };
 
@@ -98,14 +95,17 @@ namespace MamontEngine
         for (uint32_t i = 0; i < m_LightCount; ++i)
         {
             const Texture &shadowImage = contexDevice.SpotShadowImages[i];
-            VkUtil::transition_image(cmd, shadowImage.Image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
+            VkUtil::transition_image(cmd, shadowImage.Image, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
 
-            const VkRenderingAttachmentInfo depthAttachment = vkinit::depth_attachment_info(shadowImage.ImageView, VK_ATTACHMENT_LOAD_OP_CLEAR);
+            VkRenderingAttachmentInfo depthAttachment = vkinit::depth_attachment_info(shadowImage.ImageView, VK_ATTACHMENT_LOAD_OP_CLEAR);
+            depthAttachment.clearValue.depthStencil         = {1.f, 0};
+            depthAttachment.loadOp                          = VK_ATTACHMENT_LOAD_OP_CLEAR;
+            depthAttachment.storeOp                         = VK_ATTACHMENT_STORE_OP_STORE;
 
             const VkRenderingInfo renderCascadeInfo = vkinit::rendering_info(extent, nullptr, &depthAttachment);
 
             vkCmdBeginRendering(cmd, &renderCascadeInfo);
-            vkCmdSetDepthBias(cmd, 0.5f, 0.0f, 1.0f); 
+
             const VkViewport viewport = {.x        = 0.0f,
                                          .y        = 0.0f,
                                          .width    = static_cast<float>(extent.width),
@@ -117,6 +117,7 @@ namespace MamontEngine
 
             vkCmdSetViewport(cmd, 0, 1, &viewport);
             vkCmdSetScissor(cmd, 0, 1, &scissor);
+            vkCmdSetDepthBias(cmd, 1.25f, 0.0f, 1.75f);
 
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_Pipeline->Pipeline);
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_Pipeline->Layout, 0, 1, &globalDescriptor.first, 0, nullptr);
@@ -131,7 +132,6 @@ namespace MamontEngine
 
             VkUtil::transition_image(cmd, shadowImage.Image, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
         }
-        
 
         VK_CHECK(vkEndCommandBuffer(cmd));
     }
@@ -139,7 +139,7 @@ namespace MamontEngine
     void SpotShadowPass::CreatePipeline(std::span<const VkDescriptorSetLayout> inDescriptorLaouts, VkFormat inImageFormat)
     {
         constexpr VkPushConstantRange matrixRange{
-                .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, .offset = 0, .size = sizeof(SpotConstants)};
+                .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, .offset = 0, .size = sizeof(SpotShadowPushConstant)};
 
         const VkDevice &device = LogicalDevice::GetDevice();
 
@@ -149,8 +149,8 @@ namespace MamontEngine
         VkPipelineLayout layout;
         VK_CHECK(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &layout));
 
-        const std::string pointShadowVertPath     = DEFAULT_ASSETS_DIRECTORY + "Shaders/spot_shadow.vert";
         const std::string pointFragmentShadowPath = DEFAULT_ASSETS_DIRECTORY + "Shaders/spot_shadow.frag";
+        const std::string pointShadowVertPath     = DEFAULT_ASSETS_DIRECTORY + "Shaders/spot_shadow.vert";
 
         ShaderModule fragModule(device, pointFragmentShadowPath, EShaderStage::Fragment);
         ShaderModule vertModule(device, pointShadowVertPath, EShaderStage::Vertex);
@@ -168,7 +168,7 @@ namespace MamontEngine
         pipelineBuilder.SetShaders(vertModule.GetModule(), fragModule.GetModule());
         pipelineBuilder.SetInputTopology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
         pipelineBuilder.EnableDepthTest(true, VK_COMPARE_OP_LESS_OR_EQUAL);
-        pipelineBuilder.SetDepthFormat(g_DepthFormat);
+        pipelineBuilder.SetDepthFormat(VK_FORMAT_D32_SFLOAT);
         pipelineBuilder.SetMultisamplingNone();
         pipelineBuilder.SetCullMode(VK_CULL_MODE_NONE, VK_FRONT_FACE_COUNTER_CLOCKWISE);
         pipelineBuilder.DisableBlending();
@@ -192,15 +192,19 @@ namespace MamontEngine
         for (uint32_t i = 0; i < m_LightCount; ++i)
         {
             const SpotLight &light = inLightData.SpotLights[i];
-            const float      fov    = std::min(2.0f * light.OuterAngle, 180.f);
+            const float      fov       = std::clamp(2.0f * light.OuterAngle, glm::radians(1.0f), glm::radians(179.0f));
             const float      aspect = 1.0f;
+            const glm::vec3  direction = glm::normalize(light.Direction);
 
             glm::mat4 proj = glm::perspectiveRH_ZO(fov, aspect, 0.05f, light.Radius);
             proj[1][1] *= -1.f;
 
-            const glm::mat4 view = glm::lookAtRH(light.Position, light.Position + light.Direction, UP_VECTOR);
+            const glm::mat4 view = glm::lookAtRH(light.Position, light.Position + direction, UP_VECTOR);
 
             m_ViewProjs[i] =  proj * view;
+            glm::vec3 start{light.Position};
+            glm::vec3 end{8.f};
+            DebugRenderer::DrawLine(light.Position, light.Position + direction);
         }
     }
 

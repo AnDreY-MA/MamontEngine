@@ -257,8 +257,8 @@ namespace MamontEngine
         VkPipelineLayout layout;
         VK_CHECK(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &layout));
 
-        const std::string pointShadowVertPath = DEFAULT_ASSETS_DIRECTORY + "Shaders/point_light_shadow_vert.glsl";
-        const std::string pointFragmentShadowPath = DEFAULT_ASSETS_DIRECTORY + "Shaders/point_light_shadow_frag.glsl";
+        const std::string pointShadowVertPath = DEFAULT_ASSETS_DIRECTORY + "Shaders/point_light_shadow.vert";
+        const std::string pointFragmentShadowPath = DEFAULT_ASSETS_DIRECTORY + "Shaders/point_light_shadow.frag";
 
         ShaderModule fragModule(device, pointFragmentShadowPath, EShaderStage::Fragment);
         ShaderModule vertModule(device, pointShadowVertPath, EShaderStage::Vertex);

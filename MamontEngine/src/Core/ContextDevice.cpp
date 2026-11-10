@@ -570,10 +570,10 @@ namespace MamontEngine
     void VkContextDevice::InitDescriptors()
     {
         std::array<DescriptorAllocatorGrowable::PoolSizeRatio, 4> sizes = {
-                DescriptorAllocatorGrowable::PoolSizeRatio{VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 6},
+                DescriptorAllocatorGrowable::PoolSizeRatio{VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 12},
                 DescriptorAllocatorGrowable::PoolSizeRatio{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 6},
                 DescriptorAllocatorGrowable::PoolSizeRatio{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 4},
-                DescriptorAllocatorGrowable::PoolSizeRatio{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 32}};
+                DescriptorAllocatorGrowable::PoolSizeRatio{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 64}};
         const VkDevice device = LogicalDevice::GetDevice();
 
         GlobalDescriptorAllocator.Init(device, 100, sizes);
@@ -596,7 +596,7 @@ namespace MamontEngine
             builder.AddBinding(4, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
             builder.AddBinding(5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
             builder.AddBinding(6, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, PointLightShadowMaps.size());
-            builder.AddBinding(7, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MAX_SPOT_LIGHT);
+            builder.AddBinding(7, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, SpotShadowImages.size());
             GPUSceneDataDescriptorLayout = builder.Build(device, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT);
         }
 
@@ -612,8 +612,6 @@ namespace MamontEngine
             DescriptorWriter writer;
             writer.Clear();
 
-//TODO: CHANGE ORDER SETS
-
             auto &globalDescriptor = frame.GlobalDescriptor;
             globalDescriptor       = GlobalDescriptorAllocator.Allocate(device, GPUSceneDataDescriptorLayout);
             writer.WriteImage(0,
@@ -622,7 +620,6 @@ namespace MamontEngine
                               VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
                               VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
             writer.WriteBuffer(1, frame.LightDataBuffer.Buffer, lightDataSize, 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER);
-            //writer.WriteBuffer(2, frame.CascadeMatrixBuffer.Buffer, sizeof(ShadowCascades), 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER);
             writer.WriteImage(2, m_SkyboxTexture->ImageView, m_SkyboxTexture->Sampler, 
                               VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                               VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
@@ -939,15 +936,13 @@ namespace MamontEngine
             samplerInfo.maxLod        = 0.0f;
             samplerInfo.compareEnable = VK_TRUE;
             samplerInfo.compareOp     = VK_COMPARE_OP_LESS_OR_EQUAL;
-            //samplerInfo.compareOp     = VK_COMPARE_OP_NEVER;
-            //samplerInfo.borderColor   = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
 
             VK_CHECK(vkCreateSampler(device, &samplerInfo, nullptr, &shadowMap.Sampler));
             std::cerr << "Point Image: " << shadowMap.Image << std::endl;
 
             j++;
         }
-
+        
         for (auto &spotImage : SpotShadowImages)
         {
             VkSampler           spotSampler{VK_NULL_HANDLE};
@@ -956,16 +951,16 @@ namespace MamontEngine
             samplerInfo.minFilter     = VK_FILTER_LINEAR;
             samplerInfo.mipmapMode    = VK_SAMPLER_MIPMAP_MODE_LINEAR;
             samplerInfo.addressModeU  = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-            samplerInfo.addressModeV  = samplerInfo.addressModeU;
-            samplerInfo.addressModeW  = samplerInfo.addressModeU;
+            samplerInfo.addressModeV  = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+            samplerInfo.addressModeW  = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+
             samplerInfo.mipLodBias    = 0.0f;
             samplerInfo.maxAnisotropy = 1.0f;
             samplerInfo.minLod        = 0.0f;
-            samplerInfo.maxLod        = 1.0f;
-            samplerInfo.borderColor   = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
+            samplerInfo.maxLod        = 0.0f;
             samplerInfo.compareEnable = VK_TRUE;
             samplerInfo.compareOp     = VK_COMPARE_OP_LESS_OR_EQUAL;
-            vkCreateSampler(device, &samplerInfo, nullptr, &spotSampler);
+            VK_CHECK(vkCreateSampler(device, &samplerInfo, nullptr, &spotSampler));
 
             constexpr VkExtent3D size = {.width = SHADOWMAP_DIMENSION, .height = SHADOWMAP_DIMENSION, .depth = 1};
             VkImageCreateInfo    info{.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
@@ -980,17 +975,25 @@ namespace MamontEngine
             info.samples       = VK_SAMPLE_COUNT_1_BIT;
             info.sharingMode   = VK_SHARING_MODE_EXCLUSIVE;
 
-            VmaAllocationCreateInfo allocInfo{.usage = VMA_MEMORY_USAGE_GPU_ONLY, .requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT};
+            constexpr VmaAllocationCreateInfo allocInfo{.usage = VMA_MEMORY_USAGE_GPU_ONLY, .requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT};
             VK_CHECK(vmaCreateImage(Allocator::GetAllocator(), &info, &allocInfo, &spotImage.Image, &spotImage.Allocation, &spotImage.Info));
 
-            const VkImageViewCreateInfo viewInfo =
-                    vkinit::imageviewCreateInfo(depthFormat, spotImage.Image, VK_IMAGE_ASPECT_DEPTH_BIT, 1, 1, VK_IMAGE_VIEW_TYPE_2D);
-            
-            vkCreateImageView(device, &viewInfo, nullptr, &spotImage.ImageView);
+            VkImageViewCreateInfo viewInfo =
+                    vkinit::imageviewCreateInfo(depthFormat, spotImage.Image, VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, VK_IMAGE_VIEW_TYPE_2D);
+            viewInfo.subresourceRange = {
+                    .aspectMask     = VK_IMAGE_ASPECT_DEPTH_BIT,
+                    .baseMipLevel   = 0,
+                    .levelCount     = 1, 
+                    .baseArrayLayer = 0,
+                    .layerCount     = 1, 
+            };
+            VK_CHECK(vkCreateImageView(device, &viewInfo, nullptr, &spotImage.ImageView));
 
             spotImage.Sampler = spotSampler;
 
-            
+            ImmediateContext::ImmediateSubmit(
+                    [&](VkCommandBuffer cmd)
+                    { VkUtil::transition_image(cmd, spotImage.Image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL); });
         }
         
     }

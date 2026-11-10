@@ -142,5 +142,10 @@ namespace MamontEngine
         }
     }
 
+    void ImGuiRenderer::Resize()
+    {
+        m_Layer->Resize();
+    }
+
 } // namespace MamontEngine
 

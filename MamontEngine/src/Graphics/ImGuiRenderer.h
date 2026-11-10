@@ -18,6 +18,8 @@ namespace MamontEngine
 
         void Draw(VkCommandBuffer inCmd, VkImageView inTargetImageView, const VkExtent2D& inRenderExtent);
 
+        void Resize();
+
         static ImGuiRenderer &Get();
 
         static bool IsInitialize();

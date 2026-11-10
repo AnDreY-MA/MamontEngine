@@ -13,6 +13,8 @@ namespace MamontEngine
 
         virtual void ImGuiRender() = 0;
 
+        virtual void Resize() = 0;
+
     protected:
         virtual void Begin() = 0;
         virtual void End() = 0;

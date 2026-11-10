@@ -102,15 +102,23 @@ namespace MamontEngine
     {
         DirectionLight  DirectLight;           
         uint32_t        HasDirectionLight{0};  
+        int             _pad0[3];
 
         PointLight      PointLights[MAX_POINT_LIGHT];
         uint32_t        PointLightingCount{0};
+        int             _pad1[3];
+
 
         SpotLight SpotLights[MAX_SPOT_LIGHT];
         uint32_t  SpotLightCount{0};
+        int       _pad2[1];
+
 
         std::array<Cascade, CASCADECOUNT> Cascade;
         std::array<glm::mat4, MAX_SPOT_LIGHT> SpotLightViewProj;
+
+        int                                   _pad3[2];
+
     };
 
 } // namespace MamontEngine

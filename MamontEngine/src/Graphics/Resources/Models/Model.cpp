@@ -224,8 +224,8 @@ namespace MamontEngine
         Log::Info("Model, Loading file: {}", filePath);
 
 
-        constexpr auto supportedExtensions =
-                fastgltf::Extensions::KHR_mesh_quantization | fastgltf::Extensions::KHR_texture_transform | fastgltf::Extensions::KHR_materials_variants;
+        constexpr auto supportedExtensions = fastgltf::Extensions::KHR_mesh_quantization | fastgltf::Extensions::KHR_texture_transform |
+                                             fastgltf::Extensions::KHR_materials_variants;
 
 
         fastgltf::Parser parser(supportedExtensions);

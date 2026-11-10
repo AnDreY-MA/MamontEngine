@@ -98,7 +98,7 @@ void main()
     vec3 lightColor = vec3(0.0);
 
     // Direction Light
-    if (lightData.IsActive)
+    if (bool(lightData.IsActive))
     {
         //const uint cascadeIndex = GetCascadeIndex(inViewPos);
 
@@ -151,55 +151,22 @@ void main()
         const SpotLight spotLight = lightData.SpotLights[i];
 
         const vec3 toLight = spotLight.Position - inPos;
+        const float dist = distance(spotLight.Position, inPos);
         const vec3 L = normalize(toLight);
+        
+        
+        const float angularAttenuation = CalculateSpotLightAttenuation(L, spotLight.Direction, spotLight.InnerAngle, spotLight.OuterAngle);
 
-        float innerAngle = spotLight.InnerAngle;
-        float outerAngle = spotLight.OuterAngle;
+        const float distanceAttenuation = CalcualteDistanceAttenuation(dist, spotLight.Radius);
 
-        innerAngle = min(innerAngle, outerAngle);
+        const vec4 shadowCoord = (biasMat * lightData.SpotLightViewProj[i]) * vec4(inPos, 1.0);
+        const float shadow = textureProj(spotShadowMap[i], shadowCoord / shadowCoord.w, vec2(0.0));
 
-        const float distSq = dot(toLight, toLight);
-
-        if(distSq > spotLight.Radius * spotLight.Radius) continue;
-
-        const float dist = sqrt(distSq);
-
+        const vec3 H = normalize(viewDirection + L);
         const float dotNL = clamp(dot(N, L), 0.001, 1.0);
 
+        lightColor += GetLightContribution(pbrData, N, viewDirection, L, H, spotLight.Color) * (distanceAttenuation * angularAttenuation * dotNL * shadow);
 
-        const float cosInner = cos(radians(innerAngle));
-        const float cosOuter = cos(radians(outerAngle));
-        const float cosOuterSq = cosOuter * cosOuter;
-
-        const float scale = 1.0 / max(1.0 / 1024, cosInner - cosOuter);
-        const float offset = -cosOuter * scale;
-        
-        const vec2 scaleOffset = vec2(scale, offset);
-        
-        const float angularAttenuation = CalculateAngularAttenuation(spotLight.Direction, L, scaleOffset);
-
-        const float distanceAttenuation = CalculateAttenuation(spotLight.Position, inPos, spotLight.Radius);
-
-        vec4 shadowCoord = (biasMat * lightData.SpotLightViewProj[i]) * vec4(inPos, 1.0);
-        shadowCoord = shadowCoord / shadowCoord.w;
-
-        float shadow = 1.0;
-
-        float SPOT_LIGHT_SHADOW_BIAS = 0.001;
-
-        if (shadowCoord.z > 0.0 && shadowCoord.z < 1.0) 
-		{
-			const float depth = texture(spotShadowMap[i], shadowCoord.xyz).r;
-			if (depth < shadowCoord.z - SPOT_LIGHT_SHADOW_BIAS) 
-			{
-				shadow = 0.0; 
-			}
-		}
-        const vec3 c = spotLight.Color;
-        
-        const vec3 H = normalize(viewDirection + L);
-
-        lightColor += GetLightContribution(pbrData, N, viewDirection, L, H, c) * (distanceAttenuation * angularAttenuation * dotNL * shadow);
     }
 
     //lightColor += prefilteredColor;
@@ -209,4 +176,5 @@ void main()
     finalColor = gammaCorrect(finalColor, GAMMA);
 
     outFragColor = vec4(finalColor, baseColor.a);
+
 }

@@ -141,6 +141,11 @@ namespace MamontEditor
 
     }
 
+    void Editor::Resize()
+    {
+
+    }
+
     void Editor::Begin()
     {
         ImGui_ImplVulkan_NewFrame();
@@ -343,7 +348,7 @@ namespace MamontEditor
         ImGui::Begin("Viewport", nullptr, ImGuiWindowFlags_NoScrollbar);
 
         const ImVec2 viewportPos  = ImGui::GetCursorScreenPos();
-        const ImVec2 viewportSize = ImGui::GetContentRegionAvail();
+        const ImVec2 viewportSize = ImGui::GetMainViewport()->Size;
         ImGui::Image((ImTextureID)m_DrawImage, viewportSize);
         
         if (auto selectedEntity = GetPanel<SceneHierarchyPanel>()->GetSelectedEntity(); selectedEntity)

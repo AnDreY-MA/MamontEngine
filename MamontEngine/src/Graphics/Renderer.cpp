@@ -317,8 +317,8 @@ namespace MamontEngine
         m_CascadeShadowPass->UpdateCascade(m_SceneRenderer->GetCamera(), m_SceneRenderer->GetLightData().DirectLight.Direction);
 
         m_PointShadowPass->UpdateLights(m_SceneRenderer->GetCamera(), m_SceneRenderer->GetLightData());
+        //m_SpotShadowPass->UpdateLights(m_SceneRenderer->GetLightData());
 
-        m_SpotShadowPass->UpdateLights(m_SceneRenderer->GetLightData());
     }
 
     void Renderer::DestroyPipelines()
