@@ -29,6 +29,8 @@
 
 #include "Asset/AssetManager.h"
 
+DEFINE_LOG_CATEGORY(LogModel);
+
 namespace
 {
     using namespace MamontEngine;
@@ -264,41 +266,8 @@ namespace MamontEngine
 
         m_FilePath = filePath;
 
-        //AssetMananger::Get().OnModelLoaded.Invoke(this);
-
         IsDirty = true;
         m_Loaded = true;
-    }
-
-    std::vector<VkSampler> Model::LoadSamplers(const std::vector<fastgltf::Sampler> &samplers)
-    {
-        const VkDevice device = LogicalDevice::GetDevice();
-
-        VkSamplerCreateInfo sampl = {.sType     = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
-                                     .pNext     = nullptr,
-                                     .magFilter = VK_FILTER_LINEAR,
-                                     .minFilter = VK_FILTER_LINEAR,
-                                     .minLod    = 0,
-                                     .maxLod    = VK_LOD_CLAMP_NONE};
-        sampl.mipmapMode          = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-
-        std::vector<VkSampler> modelSamplers;
-        const auto             size = samplers.size();
-        modelSamplers.reserve(size != 0 ? size : 1);
-
-        for (const fastgltf::Sampler &sampler : samplers)
-        {
-            sampl.magFilter  = extract_filter(sampler.magFilter.value_or(fastgltf::Filter::Nearest));
-            sampl.minFilter  = extract_filter(sampler.minFilter.value_or(fastgltf::Filter::Nearest));
-            sampl.mipmapMode = extract_mipmap_mode(sampler.minFilter.value_or(fastgltf::Filter::Nearest));
-
-            VkSampler newSampler;
-            vkCreateSampler(device, &sampl, nullptr, &newSampler);
-
-            modelSamplers.push_back(newSampler);
-        }
-
-        return modelSamplers;
     }
 
     void Model::LoadImages(const fastgltf::Asset &asset)
@@ -306,28 +275,22 @@ namespace MamontEngine
         m_Textures.clear();
         m_Textures.reserve(asset.textures.size());
 
-        const auto &samples = LoadSamplers(asset.samplers);
-
-        uint32_t samplerCount = 0;
-
-        Log::Info("Loaded Samplers: {} , gltf samplers: {}", samples.size(), asset.samplers.size());
-
         for (const auto &textureGltf : asset.textures)
         {
             const auto &image   = asset.images[textureGltf.imageIndex.value()];
-            const auto  samplerIndex = textureGltf.samplerIndex.value();
-            const auto  texture      = std::shared_ptr<Texture>(CreateTextureFromGltf(asset, image, samples[samplerIndex]));
-            Log::Info("SamplerIndex: {}", samplerIndex);
+            const auto  texture      = std::shared_ptr<Texture>(CreateTextureFromGltf(asset, textureGltf));
 
             if (texture)
             {
                 m_Textures.push_back(std::move(texture));
 
                 Log::Info("Loaded image: {}", image.name);
+
+                ME_LOG(LogModel, Info, "Loaded image: {}", image.name);
             }
             else
             {
-                Log::Error("Failed to load image : {}", image.name);
+                ME_LOG(LogModel, Error, "Failed to load image : {}", image.name);
             }
         }
         }
@@ -382,8 +345,6 @@ namespace MamontEngine
 
             const EMaterialPass passType = mat.alphaMode == fastgltf::AlphaMode::Blend ? EMaterialPass::Transparent : EMaterialPass::MAIN_COLOR;
 
-            //Material::MaterialResources materialResources = getDefaultMaterialResources();
-
             if (mat.pbrData.baseColorTexture.has_value())
             {
                 const size_t img     = inFileAsset.textures[mat.pbrData.baseColorTexture.value().textureIndex].imageIndex.value();
@@ -401,12 +362,10 @@ namespace MamontEngine
                 const size_t img     = inFileAsset.textures[mat.pbrData.metallicRoughnessTexture.value().textureIndex].imageIndex.value();
                 const size_t sampler = inFileAsset.textures[mat.pbrData.metallicRoughnessTexture.value().textureIndex].samplerIndex.value();
 
-                //materialResources.MetalRoughTexture         = m_Textures[img];
                 if (auto texture = getTexture(mat.pbrData.metallicRoughnessTexture); texture)
                 {
                     constants.MetalRoughTextureIndex          = TextureManager::GetInstance().AddTexture(texture);
                     constants.Flags |= Material::MaterialFlags_HasMetalRoughTexture;
-
                 }
             }
 
@@ -431,8 +390,6 @@ namespace MamontEngine
                 {
                     constants.EmmisiveTextureIndex = TextureManager::GetInstance().AddTexture(texture);
                     constants.Flags |= Material::MaterialFlags_HasEmissiveTexture;
-
-
                 }
             }
 
@@ -444,8 +401,6 @@ namespace MamontEngine
                 {
                     constants.OcclusionTexture = TextureManager::GetInstance().AddTexture(texture);
                     constants.Flags            |= Material::MaterialFlags_HasOcclusionTexture;
-                    //materialResources.OcclusionTexture = std::move(texture);
-                    //constants.HasOcclusion              = 1;
                 }
             }
 

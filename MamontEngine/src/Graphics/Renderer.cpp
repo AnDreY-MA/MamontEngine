@@ -185,11 +185,13 @@ namespace MamontEngine
         const auto &currentFrame = m_DeviceContext.GetCurrentFrame();
         PROFILE_VK_ZONE(currentFrame.TracyContext, inCmd, "Draw Geometry");
 
+        m_SkyPass->Render(inCmd, currentFrame.GlobalDescriptor, m_DeviceContext.DrawImage, m_DeviceContext.DepthImage);
+
         const VkExtent2D &extent = m_Window->GetExtent();
 
         constexpr VkClearValue                    clearColor      = {.color = {0.0f, 0.0f, 0.0f, 0.0f}};
         constexpr VkClearValue           clearDepth      = {.depthStencil = {1.0f, 0}};
-        const VkRenderingAttachmentInfo colorAttachment = vkinit::attachment_info(m_DeviceContext.DrawImage.ImageView, &clearColor);
+        const VkRenderingAttachmentInfo colorAttachment = vkinit::attachment_info(m_DeviceContext.DrawImage.ImageView, nullptr);
         const VkRenderingAttachmentInfo       depthAttachment = vkinit::depth_attachment_info(m_DeviceContext.DepthImage.ImageView, VK_ATTACHMENT_LOAD_OP_CLEAR, 1.f);
 
         const VkRenderingInfo renderInfo = vkinit::rendering_info(extent, &colorAttachment, &depthAttachment);
@@ -200,8 +202,6 @@ namespace MamontEngine
         vkCmdSetDepthBias(inCmd, 0, 0, 0);
 
         const std::pair<VkDescriptorSet, VkDescriptorSet> descriptors{currentFrame.GlobalDescriptor, m_DeviceContext.BindlessDescritporSet};
-
-        m_SkyPass->Render(inCmd, currentFrame.GlobalDescriptor);
 
         m_SceneRenderer->Render(inCmd, descriptors, m_RenderPipeline.get());
 

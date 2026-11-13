@@ -13,7 +13,7 @@ namespace MamontEngine
         ~SkyPass();
         void CreatePipeline(std::span<const VkDescriptorSetLayout> inDescriptorLaouts, std::pair<VkFormat, VkFormat> inImageFormats);
 
-		void Render(VkCommandBuffer cmd, VkDescriptorSet globalDescriptor);
+		void Render(VkCommandBuffer cmd, VkDescriptorSet globalDescriptor, const Texture& inDrawImage, const Texture& inDepthImage);
 
 	private:
         std::unique_ptr<PipelineData> m_Pipeline;

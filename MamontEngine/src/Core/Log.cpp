@@ -1,6 +1,5 @@
 ﻿#include "Log.h"
 #include <vadefs.h>
-
 namespace MamontEngine
 {
     Log *Log::s_Instance = nullptr;
@@ -23,6 +22,13 @@ namespace MamontEngine
         s_Instance->m_LineOffsets.clear();
         s_Instance->m_LineOffsets.push_back(0);
         s_Instance->m_Levels.clear();
+    }
+
+    void Log::AddMessage(const LogCategory &inCategory, ELevel inLevel, const std::string &inMessage)
+    {
+        const std::string resultMessage = std::format("[{}] {}", inCategory.GetName(), inMessage);
+
+        s_Instance->AddMessage(inLevel, resultMessage);
     }
 
     void Log::AddMessage(const ELevel inLevel, const std::string &inMessage)

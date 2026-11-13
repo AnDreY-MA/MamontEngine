@@ -36,7 +36,7 @@ namespace MamontEditor
                 const auto &lightData = engine.GetSceneRenderer()->GetLightData();
                 ImGui::Text("Directional Light: %d", lightData.HasDirectionLight);
                 ImGui::Text("Point Light count: %i", lightData.PointLightingCount);
-                ImGui::Text("Point Light count: %i", lightData.SpotLightCount);
+                ImGui::Text("Spot Light count: %i", lightData.SpotLightCount);
 
             }
             ImGui::EndChild();

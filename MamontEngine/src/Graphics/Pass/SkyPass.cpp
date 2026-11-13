@@ -7,10 +7,10 @@
 #include "Graphics/Shader/ShaderModule.h"
 
 
-#include "Utils/Profile.h"
-#include "Utils//VkPipelines.h"
 #include "Utils//VkDestriptor.h"
 #include "Utils//VkInitializers.h"
+#include "Utils//VkPipelines.h"
+#include "Utils/Profile.h"
 
 namespace MamontEngine
 {
@@ -21,18 +21,18 @@ namespace MamontEngine
         m_Skybox = std::make_unique<Model>(0, cubePath);
         m_Skybox->CollectDraws(m_SkyboxContext);
 
-        const RenderObject &object = m_SkyboxContext.OpaqueSurfaces[0];
-        const VkDeviceAddress     vertexAddress = object.VertexAddress;
+        const RenderObject   &object        = m_SkyboxContext.OpaqueSurfaces[0];
+        const VkDeviceAddress vertexAddress = object.VertexAddress;
 
         MEngine::Get().GetContextDevice().CreatePrefilteredCubeTexture(vertexAddress,
-                                                     [object](VkCommandBuffer cmd)
-                                                     {
-                                                         constexpr VkDeviceSize offsets[1] = {0};
+                                                                       [object](VkCommandBuffer cmd)
+                                                                       {
+                                                                           constexpr VkDeviceSize offsets[1] = {0};
 
-                                                         vkCmdBindIndexBuffer(cmd, object.IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
+                                                                           vkCmdBindIndexBuffer(cmd, object.IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
 
-                                                         vkCmdDrawIndexed(cmd, object.IndexCount, 1, object.FirstIndex, 0, 0);
-                                                     });
+                                                                           vkCmdDrawIndexed(cmd, object.IndexCount, 1, object.FirstIndex, 0, 0);
+                                                                       });
     }
 
     SkyPass::~SkyPass()
@@ -43,7 +43,7 @@ namespace MamontEngine
 
     void SkyPass::CreatePipeline(std::span<const VkDescriptorSetLayout> inDescriptorLaouts, std::pair<VkFormat, VkFormat> inImageFormats)
     {
-        const VkDevice& device = LogicalDevice::GetDevice();
+        const VkDevice &device = LogicalDevice::GetDevice();
 
         m_ImageFormats = inImageFormats;
 
@@ -69,7 +69,7 @@ namespace MamontEngine
         }
 
         VkPipelineCacheCreateInfo pipelineCacheInfo{.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
-        VkPipelineCache skyPipelineCache{VK_NULL_HANDLE};
+        VkPipelineCache           skyPipelineCache{VK_NULL_HANDLE};
         VK_CHECK(vkCreatePipelineCache(device, &pipelineCacheInfo, nullptr, &skyPipelineCache));
 
         const std::vector<VkVertexInputBindingDescription>   vertexInputBindings{};
@@ -95,28 +95,48 @@ namespace MamontEngine
         m_Pipeline = std::make_unique<PipelineData>(pipelineBuilder.BuildPipline(device), skyboxLayout, skyPipelineCache);
     }
 
-    void SkyPass::Render(VkCommandBuffer cmd, VkDescriptorSet globalDescriptor)
+    void SkyPass::Render(VkCommandBuffer cmd, VkDescriptorSet globalDescriptor, const Texture &inDrawImage, const Texture &inDepthImage)
     {
-        PROFILE_ZONE("SkyPass");
+        PROFILE_FUNCTION();
 
         const RenderObject &object = m_SkyboxContext.OpaqueSurfaces[0];
 
         const auto &sceneBuffer = MEngine::Get().GetContextDevice().GetCurrentFrame().SceneDataBuffer;
 
+        constexpr VkClearValue          clearColor      = {.color = {0.0f, 0.0f, 0.0f, 0.0f}};
+        constexpr VkClearValue          clearDepth      = {.depthStencil = {1.0f, 0}};
+        VkRenderingAttachmentInfo       colorAttachment = vkinit::attachment_info(inDrawImage.ImageView, &clearColor);
+        colorAttachment.loadOp                          = VK_ATTACHMENT_LOAD_OP_LOAD;
+        colorAttachment.storeOp                         = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingAttachmentInfo depthAttachment = vkinit::depth_attachment_info(inDepthImage.ImageView, VK_ATTACHMENT_LOAD_OP_CLEAR, 1.f);
+        depthAttachment.loadOp                          = VK_ATTACHMENT_LOAD_OP_LOAD;
+        depthAttachment.storeOp                         = VK_ATTACHMENT_STORE_OP_STORE;
+        const VkExtent2D                extent          = {inDrawImage.ImageExtent.width, inDrawImage.ImageExtent.height};
+        const VkRenderingInfo           renderInfo      = vkinit::rendering_info(extent, &colorAttachment, &depthAttachment);
+
+        vkCmdBeginRendering(cmd, &renderInfo);
+        const VkViewport viewport = {.x        = 0.0f,
+                                     .y        = 0.0f,
+                                     .width    = static_cast<float>(extent.width),
+                                     .height   = static_cast<float>(extent.height),
+                                     .minDepth = 0.0f,
+                                     .maxDepth = 1.0f};
+
+        const VkRect2D scissor = {.offset = {0, 0}, .extent = extent};
+
+        vkCmdSetViewport(cmd, 0, 1, &viewport);
+        vkCmdSetScissor(cmd, 0, 1, &scissor);
+
+
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_Pipeline->Pipeline);
 
-        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_Pipeline->Layout,
-                                0,
-                                1,
-                                &globalDescriptor,
-                                0,
-                                nullptr);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_Pipeline->Layout, 0, 1, &globalDescriptor, 0, nullptr);
 
         vkCmdBindIndexBuffer(cmd, object.IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
 
         const GPUDrawPushConstants push_constants{
                 .WorldMatrix  = glm::mat4(1.f),
-                .SceneBuffer = sceneBuffer.Address,
+                .SceneBuffer  = sceneBuffer.Address,
                 .VertexBuffer = object.VertexAddress,
         };
 
@@ -125,5 +145,6 @@ namespace MamontEngine
 
         vkCmdDrawIndexed(cmd, object.IndexCount, 1, object.FirstIndex, 0, 0);
 
+        vkCmdEndRendering(cmd);
     }
 } // namespace MamontEngine

@@ -1,10 +1,13 @@
 #include "Graphics/Resources/Texture.h"
+#include <fastgltf/types.hpp>
 #include "Core/Engine.h"
+#include "Core/Log.h"
 #include "Graphics/Devices/LogicalDevice.h"
 #include "Graphics/Devices/PhysicalDevice.h"
 #include "Graphics/Vulkan/Allocator.h"
 #include "Graphics/Vulkan/Buffers/Buffer.h"
 #include "Graphics/Vulkan/ImmediateContext.h"
+#include "Textures/TextureManager.h"
 #include "Utils/Utilities.h"
 #include "Utils/VkImages.h"
 #include "Utils/VkInitializers.h"
@@ -14,8 +17,6 @@
 #include "ktx.h"
 #include "stb_image.h"
 #include "vulkan/vulkan_core.h"
-#include <fastgltf/types.hpp>
-#include "Core/Log.h"
 
 #define M_PI 3.1415926535897932384626433832795
 
@@ -69,6 +70,8 @@ namespace MamontEngine
                 });
 
         uploadbuffer.Destroy();
+
+        m_Loaded = true;
     }
 
     void Texture::Destroy()
@@ -80,7 +83,7 @@ namespace MamontEngine
             return;
         }
 
-        if (Sampler != VK_NULL_HANDLE)
+        if (Sampler != VK_NULL_HANDLE && Sampler != TextureManager::GetInstance().GetDefaultSampler())
         {
             vkDestroySampler(device, Sampler, nullptr);
             Sampler = VK_NULL_HANDLE;
@@ -102,7 +105,6 @@ namespace MamontEngine
             vkDestroyImage(LogicalDevice::GetDevice(), Image, nullptr);
             Image = VK_NULL_HANDLE;
         }
-
     }
 
     void Texture::Create(const VkExtent3D  &inSize,
@@ -151,6 +153,7 @@ namespace MamontEngine
                     .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, .pNext = nullptr, .magFilter = VK_FILTER_LINEAR, .minFilter = VK_FILTER_LINEAR};
 
             vkCreateSampler(device, &sampl, nullptr, &Sampler);
+            // Sampler = TextureManager::GetInstance().GetDefaultSampler();
         }
         else
         {
@@ -158,7 +161,7 @@ namespace MamontEngine
         }
     }
 
-    Texture* LoadCubeMapTexture(const std::string &inFileName, VkFormat inFormat)
+    Texture *LoadCubeMapTexture(const std::string &inFileName, VkFormat inFormat)
     {
         ktxTexture *cubeMapTexture = nullptr;
 
@@ -182,7 +185,7 @@ namespace MamontEngine
         AllocatedBuffer uploadBuffer = CreateStagingBuffer(ktxTextureSize);
         memcpy(uploadBuffer.Info.pMappedData, ktxTextureData, ktxTextureSize);
 
-        Texture* newTexture = new Texture();
+        Texture *newTexture = new Texture();
 
         // Create CubeMapTexture
         {
@@ -290,16 +293,16 @@ namespace MamontEngine
     std::shared_ptr<Texture> CreateWhiteTexture()
     {
         std::shared_ptr<Texture> newTexture = std::make_shared<Texture>();
-        const uint32_t white = glm::packUnorm4x8(glm::vec4(1, 1, 1, 1));
+        const uint32_t           white      = glm::packUnorm4x8(glm::vec4(1, 1, 1, 1));
         newTexture->Load((void *)&white, VkExtent3D{1, 1, 1}, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT, true);
         return newTexture;
     }
 
-    Texture* CreateErrorTexture()
+    Texture *CreateErrorTexture()
     {
-        Texture*        newTexture = new Texture();
-        const uint32_t black = glm::packUnorm4x8(glm::vec4(0, 0, 0, 0));
-        const uint32_t                magenta = glm::packUnorm4x8(glm::vec4(1, 0, 1, 1));
+        Texture       *newTexture = new Texture();
+        const uint32_t black      = glm::packUnorm4x8(glm::vec4(0, 0, 0, 0));
+        const uint32_t magenta    = glm::packUnorm4x8(glm::vec4(1, 0, 1, 1));
 
         std::array<uint32_t, 16 * 16> pixels{}; // for 16x16 checkerboard texture
         for (int x = 0; x < 16; x++)
@@ -316,26 +319,24 @@ namespace MamontEngine
     Texture *
     GeneratePrefilteredCube(VkDeviceAddress vertexAddress, std::function<void(VkCommandBuffer cmd)> &inDrawSkyboxFunc, const Texture &inEnvironmentTexture)
     {
-        const VkDevice       device  = LogicalDevice::GetDevice();
-        constexpr VkFormat           format  = VK_FORMAT_R16G16B16A16_SFLOAT;
+        const VkDevice              device  = LogicalDevice::GetDevice();
+        constexpr VkFormat          format  = VK_FORMAT_R16G16B16A16_SFLOAT;
         constexpr VkImageUsageFlags usage   = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-        constexpr int32_t    dim     = 512;
-        const uint32_t   numMips = static_cast<uint32_t>(floor(log2(dim))) + 1;
-        constexpr VkExtent3D extent{.width = dim, .height = dim, .depth = 1};
+        constexpr int32_t           dim     = 512;
+        const uint32_t              numMips = static_cast<uint32_t>(floor(log2(dim))) + 1;
+        constexpr VkExtent3D        extent{.width = dim, .height = dim, .depth = 1};
 
-        Texture *newTexture = new Texture();
-        newTexture->ImageExtent                      = extent;
-        newTexture->ImageFormat                      = format;
+        Texture *newTexture                         = new Texture();
+        newTexture->ImageExtent                     = extent;
+        newTexture->ImageFormat                     = format;
         VkImageCreateInfo imageInfo                 = vkinit::image_create_info(format, usage, extent);
         imageInfo.mipLevels                         = numMips;
         imageInfo.arrayLayers                       = 6;
         imageInfo.samples                           = VK_SAMPLE_COUNT_1_BIT;
         imageInfo.tiling                            = VK_IMAGE_TILING_OPTIMAL;
         imageInfo.flags                             = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
-        constexpr VmaAllocationCreateInfo allocInfo = {
-            .usage         = VMA_MEMORY_USAGE_GPU_ONLY,
-            .requiredFlags = VkMemoryPropertyFlags(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)
-        };
+        constexpr VmaAllocationCreateInfo allocInfo = {.usage         = VMA_MEMORY_USAGE_GPU_ONLY,
+                                                       .requiredFlags = VkMemoryPropertyFlags(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)};
 
         VK_CHECK(vmaCreateImage(Allocator::GetAllocator(), &imageInfo, &allocInfo, &newTexture->Image, &newTexture->Allocation, &newTexture->Info));
 
@@ -349,17 +350,16 @@ namespace MamontEngine
         viewCreateInfo.subresourceRange.layerCount = 6;
         VK_CHECK(vkCreateImageView(device, &viewCreateInfo, nullptr, &newTexture->ImageView));
 
-        VkSamplerCreateInfo samplerCreateInfo = {
-            .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, .pNext = nullptr};
-        samplerCreateInfo.magFilter     = VK_FILTER_LINEAR;
-        samplerCreateInfo.minFilter     = VK_FILTER_LINEAR;
-        samplerCreateInfo.mipmapMode    = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-        samplerCreateInfo.addressModeU  = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-        samplerCreateInfo.addressModeV  = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-        samplerCreateInfo.addressModeW  = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-        samplerCreateInfo.minLod        = 0.0f;
-        samplerCreateInfo.maxLod        = static_cast<float>(numMips);
-        samplerCreateInfo.borderColor   = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
+        VkSamplerCreateInfo samplerCreateInfo = {.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, .pNext = nullptr};
+        samplerCreateInfo.magFilter           = VK_FILTER_LINEAR;
+        samplerCreateInfo.minFilter           = VK_FILTER_LINEAR;
+        samplerCreateInfo.mipmapMode          = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+        samplerCreateInfo.addressModeU        = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        samplerCreateInfo.addressModeV        = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        samplerCreateInfo.addressModeW        = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        samplerCreateInfo.minLod              = 0.0f;
+        samplerCreateInfo.maxLod              = static_cast<float>(numMips);
+        samplerCreateInfo.borderColor         = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
         VK_CHECK(vkCreateSampler(device, &samplerCreateInfo, nullptr, &newTexture->Sampler));
 
         struct
@@ -407,12 +407,11 @@ namespace MamontEngine
         }
 
         const std::array<VkDescriptorSetLayoutBinding, 1> setLayoutBindings = {VkDescriptorSetLayoutBinding{
-                .binding        = 0,    
-                .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 
+                .binding         = 0,
+                .descriptorType  = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
                 .descriptorCount = 1,
-                .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT, 
-                }
-        };
+                .stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT,
+        }};
 
         VkDescriptorSetLayoutCreateInfo descriptorLayoutCreateInfo = {.sType        = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
                                                                       .pNext        = nullptr,
@@ -427,33 +426,30 @@ namespace MamontEngine
         }};
 
         const VkDescriptorPoolCreateInfo descriptorPoolInfo = VkDescriptorPoolCreateInfo{.sType         = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-            .pNext         = nullptr,
-            .maxSets = 2,
-            .poolSizeCount              = static_cast<uint32_t>(poolSizes.size()),
-            .pPoolSizes                 = poolSizes.data()
-        };
+                                                                                         .pNext         = nullptr,
+                                                                                         .maxSets       = 2,
+                                                                                         .poolSizeCount = static_cast<uint32_t>(poolSizes.size()),
+                                                                                         .pPoolSizes    = poolSizes.data()};
 
         VkDescriptorPool descriptorPool;
         VK_CHECK(vkCreateDescriptorPool(device, &descriptorPoolInfo, nullptr, &descriptorPool));
 
         VkDescriptorSet             descriptorSet;
-        VkDescriptorSetAllocateInfo descriptorSetallocInfo = {
-            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .pNext = nullptr};
+        VkDescriptorSetAllocateInfo descriptorSetallocInfo = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .pNext = nullptr};
         descriptorSetallocInfo.descriptorSetCount          = 1;
         descriptorSetallocInfo.descriptorPool              = descriptorPool;
         descriptorSetallocInfo.pSetLayouts                 = &descirptorSetLayout;
         VK_CHECK(vkAllocateDescriptorSets(device, &descriptorSetallocInfo, &descriptorSet));
-        VkWriteDescriptorSet writeDescriptorSet = {
-            .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .pNext = nullptr};
-        writeDescriptorSet.dstSet               = descriptorSet;
-        writeDescriptorSet.descriptorType       = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        VkWriteDescriptorSet writeDescriptorSet   = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .pNext = nullptr};
+        writeDescriptorSet.dstSet                 = descriptorSet;
+        writeDescriptorSet.descriptorType         = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         writeDescriptorSet.dstBinding             = 0;
         writeDescriptorSet.dstArrayElement        = 0;
         writeDescriptorSet.descriptorCount        = 1;
-        const VkDescriptorImageInfo descImageInfo     = {
-                    .sampler     = inEnvironmentTexture.Sampler,
-                    .imageView   = inEnvironmentTexture.ImageView, 
-                    .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 
+        const VkDescriptorImageInfo descImageInfo = {
+                .sampler     = inEnvironmentTexture.Sampler,
+                .imageView   = inEnvironmentTexture.ImageView,
+                .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
         };
 
         writeDescriptorSet.pImageInfo = &descImageInfo;
@@ -461,25 +457,24 @@ namespace MamontEngine
 
         struct PushBlock
         {
-            glm::mat4 MVP;
+            glm::mat4       MVP;
             VkDeviceAddress VertexBuffer{0};
-            float     Roughness  = 0.f;
-            uint32_t  NumSamples = 32u;
+            float           Roughness  = 0.f;
+            uint32_t        NumSamples = 32u;
         } pushBlock;
         pushBlock.VertexBuffer = vertexAddress;
 
-        VkPipelineLayout                         pipelineLayout = VK_NULL_HANDLE;
-        constexpr std::array<VkPushConstantRange, 1> pustConstantRanges = {
-                VkPushConstantRange{
+        VkPipelineLayout                             pipelineLayout     = VK_NULL_HANDLE;
+        constexpr std::array<VkPushConstantRange, 1> pustConstantRanges = {VkPushConstantRange{
                 .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-                .offset = 0, 
-                .size = sizeof(PushBlock), 
-                }};
-        VkPipelineLayoutCreateInfo pipelineLayoutInfo = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .pNext = nullptr};
-        pipelineLayoutInfo.pSetLayouts                = &descirptorSetLayout;
-        pipelineLayoutInfo.setLayoutCount             = 1;
-        pipelineLayoutInfo.pushConstantRangeCount     = 1;
-        pipelineLayoutInfo.pPushConstantRanges        = pustConstantRanges.data();
+                .offset     = 0,
+                .size       = sizeof(PushBlock),
+        }};
+        VkPipelineLayoutCreateInfo                   pipelineLayoutInfo = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .pNext = nullptr};
+        pipelineLayoutInfo.pSetLayouts                                  = &descirptorSetLayout;
+        pipelineLayoutInfo.setLayoutCount                               = 1;
+        pipelineLayoutInfo.pushConstantRangeCount                       = 1;
+        pipelineLayoutInfo.pPushConstantRanges                          = pustConstantRanges.data();
         VK_CHECK(vkCreatePipelineLayout(device, &pipelineLayoutInfo, nullptr, &pipelineLayout));
 
         const std::vector<VkVertexInputBindingDescription>   vertexInputBindings{};
@@ -523,7 +518,7 @@ namespace MamontEngine
 
         vkDestroyShaderModule(device, prefilterenvmapFragShader, nullptr);
         vkDestroyShaderModule(device, filtercubeVertexShader, nullptr);
-        
+
         VkClearValue clearValues[1]{};
         clearValues[0].color = {{0.0f, 0.0f, 0.2f, 0.0f}};
 
@@ -574,7 +569,7 @@ namespace MamontEngine
 
                         for (uint32_t f = 0; f < 6; f++)
                         {
-                            //vkCmdBeginRenderPass(cmd, &renderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
+                            // vkCmdBeginRenderPass(cmd, &renderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
                             vkCmdBeginRendering(cmd, &renderInfo);
 
                             pushBlock.MVP = glm::perspective((float)(M_PI / 2.0), 1.0f, 0.1f, 512.0f) * matrices[f];
@@ -586,7 +581,7 @@ namespace MamontEngine
                             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &descriptorSet, 0, NULL);
                             //--- Function Draw Skybox
                             inDrawSkyboxFunc(cmd);
-                            //vkCmdEndRenderPass(cmd);
+                            // vkCmdEndRenderPass(cmd);
                             vkCmdEndRendering(cmd);
                             VkUtil::transition_image(cmd, offscreen.Image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 
@@ -621,7 +616,8 @@ namespace MamontEngine
                         }
                     }
 
-                    VkUtil::transition_image(cmd, newTexture->Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, numMips, 6);
+                    VkUtil::transition_image(
+                            cmd, newTexture->Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, numMips, 6);
                 });
 
         vkFreeMemory(device, offscreen.Memory, nullptr);
@@ -634,10 +630,9 @@ namespace MamontEngine
 
         return newTexture;
     }
-    
-    Texture* GenerateIrradianceTexture(VkDeviceAddress                           vertexAddress,
-        std::function<void(VkCommandBuffer cmd)>& inDrawSkyboxFunc,
-        const Texture& inEnvironmentTexture)
+
+    Texture *
+    GenerateIrradianceTexture(VkDeviceAddress vertexAddress, std::function<void(VkCommandBuffer cmd)> &inDrawSkyboxFunc, const Texture &inEnvironmentTexture)
     {
         const VkDevice       device  = LogicalDevice::GetDevice();
         VkFormat             format  = VK_FORMAT_R32G32B32A32_SFLOAT;
@@ -646,9 +641,9 @@ namespace MamontEngine
         const uint32_t       numMips = static_cast<uint32_t>(floor(log2(dim))) + 1;
         constexpr VkExtent3D extent{.width = dim, .height = dim, .depth = 1};
 
-        Texture* newTexture = new Texture();
-        newTexture->ImageExtent                      = extent;
-        newTexture->ImageFormat                      = format;
+        Texture *newTexture                         = new Texture();
+        newTexture->ImageExtent                     = extent;
+        newTexture->ImageFormat                     = format;
         VkImageCreateInfo imageInfo                 = vkinit::image_create_info(format, usage, extent);
         imageInfo.mipLevels                         = numMips;
         imageInfo.arrayLayers                       = 6;
@@ -985,7 +980,8 @@ namespace MamontEngine
                         }
                     }
 
-                    VkUtil::transition_image(cmd, newTexture->Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, numMips, 6);
+                    VkUtil::transition_image(
+                            cmd, newTexture->Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, numMips, 6);
                 });
 
         vkDestroyRenderPass(device, renderPass, nullptr);
@@ -1001,7 +997,7 @@ namespace MamontEngine
         return newTexture;
     }
 
-    Texture* GenerateBRDFLUT()
+    Texture *GenerateBRDFLUT()
     {
         const VkDevice       device = LogicalDevice::GetDevice();
         VkFormat             format = VK_FORMAT_R16G16B16A16_SFLOAT;
@@ -1009,9 +1005,9 @@ namespace MamontEngine
         constexpr uint32_t   dim    = 512;
         constexpr VkExtent3D extent{.width = dim, .height = dim, .depth = 1};
 
-        Texture* newTexture = new Texture();
-        newTexture->ImageExtent                      = extent;
-        newTexture->ImageFormat                      = format;
+        Texture *newTexture                         = new Texture();
+        newTexture->ImageExtent                     = extent;
+        newTexture->ImageFormat                     = format;
         VkImageCreateInfo imageCreateInfo           = vkinit::image_create_info(format, usage, newTexture->ImageExtent);
         imageCreateInfo.mipLevels                   = 1;
         imageCreateInfo.arrayLayers                 = 1;
@@ -1282,9 +1278,33 @@ namespace MamontEngine
         return modelSamplers;
     }
 
-    Texture *CreateTextureFromGltf(const fastgltf::Asset &asset, const fastgltf::Image &image, VkSampler inSampler)
+    static VkSampler LoadSampler(const fastgltf::Sampler inSamplerData)
     {
-        auto* newTexture = new Texture();
+        const VkFilter            magFilter  = ExtractFilter(inSamplerData.magFilter.value_or(fastgltf::Filter::Nearest));
+        const VkFilter            minFilter  = ExtractFilter(inSamplerData.minFilter.value_or(fastgltf::Filter::Nearest));
+        const VkSamplerMipmapMode mipmapMode = ExtractMipmapMode(inSamplerData.minFilter.value_or(fastgltf::Filter::Nearest));
+
+        VkSampler           sampler{VK_NULL_HANDLE};
+        VkSamplerCreateInfo samplerInfo{.sType      = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+                                        .pNext      = nullptr,
+                                        .magFilter  = magFilter,
+                                        .minFilter  = minFilter,
+                                        .minLod     = 0,
+                                        .maxLod     = VK_LOD_CLAMP_NONE,
+                                        .mipmapMode = mipmapMode};
+        VK_CHECK(vkCreateSampler(LogicalDevice::GetDevice(), &samplerInfo, nullptr, &sampler));
+
+        return sampler;
+    }
+
+    Texture *CreateTextureFromGltf(const fastgltf::Asset &asset, const fastgltf::Texture &gltfTexture)
+    {
+        auto *newTexture = new Texture();
+
+        const auto &image   = asset.images[gltfTexture.imageIndex.value()];
+        const auto &gltfSampler = asset.samplers[gltfTexture.samplerIndex.value()];
+
+        VkSampler sampler = gltfTexture.samplerIndex.has_value() ? LoadSampler(gltfSampler) : VK_NULL_HANDLE;
 
         std::visit(
                 fastgltf::visitor{
@@ -1308,7 +1328,7 @@ namespace MamontEngine
                                                  VK_FORMAT_R8G8B8A8_UNORM,
                                                  VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                                                  false,
-                                                 inSampler);
+                                                 sampler);
                                 stbi_image_free(data);
                             }
                         },
@@ -1327,7 +1347,7 @@ namespace MamontEngine
                                                  VK_FORMAT_R8G8B8A8_UNORM,
                                                  VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                                                  false,
-                                                 inSampler);
+                                                 sampler);
                                 stbi_image_free(data);
                             }
                         },
@@ -1360,7 +1380,7 @@ namespace MamontEngine
                                                                                   VK_FORMAT_R8G8B8A8_UNORM,
                                                                                   VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                                                                                   false,
-                                                                                  inSampler);
+                                                                                  sampler);
                                                                  stbi_image_free(data);
                                                              }
                                                          }},

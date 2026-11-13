@@ -27,9 +27,16 @@ namespace MamontEngine
         }
 
 		inline uint32_t GetWhiteTexture() const { return m_WhiteTextureIndex; }
+		
+		inline VkSampler& GetDefaultSampler()
+        {
+            return m_DefaultSampler;
+        }
 
 	private:
         std::vector<std::shared_ptr<Texture>> m_Textures;
+
+		VkSampler m_DefaultSampler{VK_NULL_HANDLE};
 
 		uint32_t m_WhiteTextureIndex{0};
 	};

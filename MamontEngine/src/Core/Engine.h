@@ -91,8 +91,6 @@ namespace MamontEngine
         void InitImgui();
         void UpdateScene(float inDeltaTime);
 
-        std::chrono::milliseconds CalculateDeltaTimeMs();
-
     private:
         bool       m_IsInitialized{false};
         bool       m_StopRendering{false};

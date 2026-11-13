@@ -102,6 +102,10 @@ namespace MamontEngine
         PROFILE_SETTHREADNAME("Main Thread");
 
         MaterialManager::Get()->SetupDefaults();
+
+        unsigned int framesCount{0};
+        auto         halfSecCap = std::chrono::nanoseconds::zero();
+
         while (!m_Window->IsRequestQuit())
         {
             const auto deltaTime = ImGui::GetIO().DeltaTime;
@@ -186,24 +190,6 @@ namespace MamontEngine
         m_Renderer->UpdateSceneRenderer(inDeltaTime);
 
         m_Scene->Update(inDeltaTime);
-    }
-
-    std::chrono::milliseconds MEngine::CalculateDeltaTimeMs()
-    {
-        const uint64_t currentTime =
-                static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
-
-        if (m_LastFrameTime == 0)
-        {
-            m_LastFrameTime = currentTime;
-            return std::chrono::milliseconds(16);
-        }
-
-        const uint64_t delta = currentTime - m_LastFrameTime;
-
-        m_LastFrameTime = currentTime;
-
-        return std::chrono::milliseconds(static_cast<long long>(delta));
     }
 
     void MEngine::InitImgui()

@@ -6,6 +6,7 @@ namespace fastgltf
 {
     class Asset;
     class Image;
+    class Texture;
 }
 
 namespace MamontEngine
@@ -68,6 +69,6 @@ namespace MamontEngine
 
     Texture *GenerateBRDFLUT();
 
-    Texture *CreateTextureFromGltf(const fastgltf::Asset &asset, const fastgltf::Image &image, VkSampler inSampler = VK_NULL_HANDLE);
+    Texture *CreateTextureFromGltf(const fastgltf::Asset &asset, const fastgltf::Texture &gltfTexture);
 
 } // namespace MamontEngine

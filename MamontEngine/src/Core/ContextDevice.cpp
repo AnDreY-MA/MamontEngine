@@ -989,6 +989,8 @@ namespace MamontEngine
             };
             VK_CHECK(vkCreateImageView(device, &viewInfo, nullptr, &spotImage.ImageView));
 
+            spotImage.ImageFormat = depthFormat;
+            spotImage.ImageExtent = size;
             spotImage.Sampler = spotSampler;
 
             ImmediateContext::ImmediateSubmit(

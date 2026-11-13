@@ -68,9 +68,6 @@ namespace MamontEngine
         void                                  LoadNodes(const fastgltf::Asset &inFileAsset);
         void                                  LoadMesh(const fastgltf::Asset &inFileAsset);
 
-        std::vector<VkSampler> LoadSamplers(const std::vector<fastgltf::Sampler> &samplers);
-
-
     private:
         std::vector<Node>                          m_Nodes;
         std::vector<std::shared_ptr<Texture>>       m_Textures;

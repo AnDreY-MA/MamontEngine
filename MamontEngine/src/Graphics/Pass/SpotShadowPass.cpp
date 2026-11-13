@@ -81,7 +81,7 @@ namespace MamontEngine
 
         const VkCommandBufferInheritanceInfo inheritanceInfo = {
                 .sType       = VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_INFO,
-                .pNext       = &inheritanceDynamicInfo,
+                .pNext       = nullptr,
                 .renderPass  = VK_NULL_HANDLE,
                 .subpass     = 0,
                 .framebuffer = VK_NULL_HANDLE,
