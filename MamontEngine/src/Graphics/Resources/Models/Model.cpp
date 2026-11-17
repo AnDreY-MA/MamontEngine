@@ -284,9 +284,7 @@ namespace MamontEngine
             {
                 m_Textures.push_back(std::move(texture));
 
-                Log::Info("Loaded image: {}", image.name);
-
-                ME_LOG(LogModel, Info, "Loaded image: {}", image.name);
+                ME_LOG(LogModel, Info, "Loaded texture: {}, size: {}", image.name, texture->Info.size);
             }
             else
             {

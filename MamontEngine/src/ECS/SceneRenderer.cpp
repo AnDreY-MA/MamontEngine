@@ -1,26 +1,26 @@
 ﻿#include "SceneRenderer.h"
+#include <glm/gtx/quaternion.hpp>
 #include <glm/gtx/transform.hpp>
 #include "Core/Engine.h"
 #include "Core/Log.h"
-#include "Graphics/Resources/Models/Model.h"
-#include "Utils/Profile.h"
-#include "Utils/VkImages.h"
-#include "Utils/VkInitializers.h"
-#include "Utils/VkPipelines.h"
-#include "ECS/Scene.h"
+#include "ECS/Components/CameraComponent.h"
 #include "ECS/Components/DirectionLightComponent.h"
 #include "ECS/Components/PointLightComponent.h"
 #include "ECS/Components/SpotLightComponent.h"
 #include "ECS/Components/TransformComponent.h"
-#include "ECS/Components/CameraComponent.h"
-#include <glm/gtx/quaternion.hpp>
+#include "ECS/Scene.h"
 #include "Graphics/DebugRenderer.h"
-#include "Physics/Collision/BoxCollision.h"
-#include "Physics/Collision/SphereCollision.h"
-#include "Graphics/Resources/Materials/MaterialAllocator.h"
 #include "Graphics/Frustum.h"
 #include "Graphics/Pass/CascadeShadowPass.h"
 #include "Graphics/Pass/SpotShadowPass.h"
+#include "Graphics/Resources/Materials/MaterialAllocator.h"
+#include "Graphics/Resources/Models/Model.h"
+#include "Physics/Collision/BoxCollision.h"
+#include "Physics/Collision/SphereCollision.h"
+#include "Utils/Profile.h"
+#include "Utils/VkImages.h"
+#include "Utils/VkInitializers.h"
+#include "Utils/VkPipelines.h"
 
 namespace
 {
@@ -76,9 +76,9 @@ namespace
 namespace MamontEngine
 {
     constexpr int MAX_RENDER_OBJECTS = 10000;
-    SceneRenderer::SceneRenderer(const std::shared_ptr<Scene>           &inScene,
+    SceneRenderer::SceneRenderer(const std::shared_ptr<Scene>             &inScene,
                                  const std::shared_ptr<CascadeShadowPass> &inDirectPass,
-                                 const std::shared_ptr<SpotShadowPass>    &inSpotPass) 
+                                 const std::shared_ptr<SpotShadowPass>    &inSpotPass)
         : m_Scene(inScene), m_DirectShadowPass(inDirectPass), m_SpotShadowPass(inSpotPass)
     {
         m_EditorCamera = std::make_shared<Camera>();
@@ -109,8 +109,7 @@ namespace MamontEngine
         m_DrawContext.Clear();
     }
 
-    void SceneRenderer::Render(VkCommandBuffer     inCmd, std::pair<VkDescriptorSet, VkDescriptorSet> globalDescriptor,
-                               const RenderPipeline* inRenderPipeline)
+    void SceneRenderer::Render(VkCommandBuffer inCmd, std::pair<VkDescriptorSet, VkDescriptorSet> globalDescriptor, const RenderPipeline *inRenderPipeline)
     {
         PROFILE_ZONE("SceneRenderer::Render");
 
@@ -121,7 +120,7 @@ namespace MamontEngine
 
         constexpr uint32_t constantsSize{static_cast<uint32_t>(sizeof(GPUDrawPushConstants))};
 
-        const auto& sceneBuffer = MEngine::Get().GetContextDevice().GetFrameAt(0).SceneDataBuffer;
+        const auto &sceneBuffer = MEngine::Get().GetContextDevice().GetFrameAt(0).SceneDataBuffer;
 
         const auto materialBufferAddress{MaterialAllocator::GetBufferAddess()};
 
@@ -129,16 +128,14 @@ namespace MamontEngine
         {
             vkCmdBindIndexBuffer(inCmd, r.IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
 
-            const GPUDrawPushConstants push_constants {
-                .WorldMatrix = r.Transform, 
-                .SceneBuffer = sceneBuffer.Address,
-                .VertexBuffer = r.VertexAddress, 
-                .MaterialBuffer = materialBufferAddress,
-                .MaterialIndex = r.MaterialIndex
-            };
+            const GPUDrawPushConstants push_constants{.WorldMatrix    = r.Transform,
+                                                      .SceneBuffer    = sceneBuffer.Address,
+                                                      .VertexBuffer   = r.VertexAddress,
+                                                      .MaterialBuffer = materialBufferAddress,
+                                                      .MaterialIndex  = r.MaterialIndex};
 
-            vkCmdPushConstants(inCmd, 
-                inRenderPipeline->OpaquePipeline->Layout,
+            vkCmdPushConstants(inCmd,
+                               inRenderPipeline->OpaquePipeline->Layout,
                                VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                                0,
                                constantsSize,
@@ -147,29 +144,67 @@ namespace MamontEngine
             vkCmdDrawIndexed(inCmd, r.IndexCount, 1, r.FirstIndex, 0, 0);
         };
 
-        m_DrawObjectCount        = 0;
-        
+        m_DrawObjectCount = 0;
+
+        JobSystem::Context ctx;
+
+        const auto drawObjects = [&](std::span<const RenderObject> objects) -> void
+        {
+            /*for (const auto &object : objects)
+            {
+                if (IsNodeVisible(m_EditorCamera->GetFrustum(), object.Transform, object.SphereBound))
+                {
+                    draw(object);
+                    m_DrawObjectCount++;
+                }
+            }*/
+            JobSystem::Dispatch(ctx,
+                                objects.size(),
+                                256,
+                                [&, objects](const JobSystem::JobDispatchArgs &args)
+                                {
+                                    const auto &object = objects[args.JobIndex];
+                                    if (IsNodeVisible(m_EditorCamera->GetFrustum(), object.Transform, object.SphereBound))
+                                    {
+                                        draw(object);
+                                        m_DrawObjectCount++;
+                                    }
+                                });
+        };
+
+
+
         // Opaque Draw
-        for (const auto &object : m_DrawContext.OpaqueSurfaces)
+        if (!m_DrawContext.OpaqueSurfaces.empty())
+        {
+            drawObjects(m_DrawContext.OpaqueSurfaces);
+        }
+        /*for (const auto &object : m_DrawContext.OpaqueSurfaces)
         {
             if (IsNodeVisible(m_EditorCamera->GetFrustum(), object.Transform, object.SphereBound))
             {
                 draw(object);
                 m_DrawObjectCount++;
             }
-        }
+        }*/
 
-       /* const auto& meshView = m_Scene->GetRegistry().view<MeshComponent>();
-        for (const auto& [entity, mesh] : meshView.each())
+        if (!m_DrawContext.TransparentSurfaces.empty())
         {
-            const auto& model = mesh.Mesh;
-            if (!model)
-                continue;
-
-
+            drawObjects(m_DrawContext.TransparentSurfaces);
         }
-        const glm::mat4 viewProj         = m_Camera->GetProjection() * m_Camera->GetViewMatrix();
-        const FrustumPlane    frustumPlane = ExtractFrustumPlanes(viewProj);*/
+        JobSystem::Wait(ctx);
+
+        /* const auto& meshView = m_Scene->GetRegistry().view<MeshComponent>();
+         for (const auto& [entity, mesh] : meshView.each())
+         {
+             const auto& model = mesh.Mesh;
+             if (!model)
+                 continue;
+
+
+         }
+         const glm::mat4 viewProj         = m_Camera->GetProjection() * m_Camera->GetViewMatrix();
+         const FrustumPlane    frustumPlane = ExtractFrustumPlanes(viewProj);*/
 
         if (m_DrawCollisionBounds)
         {
@@ -180,7 +215,6 @@ namespace MamontEngine
         {
             draw(m_DrawContext.TransparentSurfaces[r]);
         }*/
-
     }
 
     void SceneRenderer::Update(const VkExtent2D &inWindowExtent, float inDeltaTime)
@@ -190,19 +224,19 @@ namespace MamontEngine
         ClearDrawContext();
         DebugRenderer::ClearVertex();
 
-        auto &sceneRegistry = m_Scene->GetRegistry();
-        bool        hasAnotherView{false};
-        glm::mat4   view{glm::mat4(1.f)};
-        glm::mat4   projection{glm::mat4(1.f)};
-        const bool  isSimulated = m_Scene->IsSimulated();
+        auto      &sceneRegistry = m_Scene->GetRegistry();
+        bool       hasAnotherView{false};
+        glm::mat4  view{glm::mat4(1.f)};
+        glm::mat4  projection{glm::mat4(1.f)};
+        const bool isSimulated = m_Scene->IsSimulated();
         if (isSimulated)
         {
-            for (const auto& camerasView = sceneRegistry.view<const TransformComponent, CameraComponent>();
+            for (const auto &camerasView = sceneRegistry.view<const TransformComponent, CameraComponent>();
                  auto &&[entity, transform, cameraComp] : camerasView.each())
             {
                 if (cameraComp.IsViewTarget())
                 {
-                    auto& camera = cameraComp.GetCamera();
+                    auto &camera = cameraComp.GetCamera();
                     if (m_ActiveCamera != camera)
                     {
                         m_ActiveCamera = camera;
@@ -212,10 +246,10 @@ namespace MamontEngine
                     camera->SetPosition(transform.GetPosition());
                     camera->SetRotation(transform.GetRotation());
                     cameraComp.UpdateProj(inWindowExtent);
-                    view                       = cameraComp.GetView();
-                    projection     = cameraComp.GetProjection();
+                    view       = cameraComp.GetView();
+                    projection = cameraComp.GetProjection();
 
-                    hasAnotherView             = true;
+                    hasAnotherView = true;
                     continue;
                 }
             }
@@ -236,10 +270,10 @@ namespace MamontEngine
             m_SceneData.CameraPosition = m_EditorCamera->GetPosition();
         }
 
-        m_SceneData.View           = view;
-        m_SceneData.Proj           = projection;
-        m_SceneData.Viewproj       = projection * view;
-       // m_SceneData.NearPlane      = m_EditorCamera->GetNearClip();
+        m_SceneData.View     = view;
+        m_SceneData.Proj     = projection;
+        m_SceneData.Viewproj = projection * view;
+        // m_SceneData.NearPlane      = m_EditorCamera->GetNearClip();
         m_SceneData.FarPlane = m_EditorCamera->GetFarClip();
 
         /*{
@@ -253,17 +287,17 @@ namespace MamontEngine
 
             viewDirectionLight.each(
                     [&](const DirectionLightComponent &ligth, const TransformComponent &transform)
-                    { 
+                    {
                         m_LightData.DirectLight.Direction = transform.GetForwardVector();
                         m_LightData.DirectLight.Color     = ligth.GetColor();
                         auto shadowPass                   = m_DirectShadowPass.lock();
                         m_LightData.Cascade               = shadowPass->GetCascades();
-            });
+                    });
         }
-        
+
         else
         {
-            m_LightData.DirectLight.Color          = glm::vec3(0.3f, 0.3f, 0.3f);
+            m_LightData.DirectLight.Color     = glm::vec3(0.3f, 0.3f, 0.3f);
             m_LightData.DirectLight.Direction = glm::vec3(.0f);
         }
 
@@ -275,42 +309,42 @@ namespace MamontEngine
             viewPointLight.each(
                     [&](const PointLightComponent &ligthComponent, const TransformComponent &transform)
                     {
-                        auto &light                           = m_LightData.PointLights[indexLight];
-                        light.Color                           = ligthComponent.GetColor();
-                        light.Radius                          = ligthComponent.GetRadius();
-                        light.Position                        = transform.GetPosition();
-                        light.Attenuation                     = ligthComponent.GetAttenuation();
+                        auto &light       = m_LightData.PointLights[indexLight];
+                        light.Color       = ligthComponent.GetColor();
+                        light.Radius      = ligthComponent.GetRadius();
+                        light.Position    = transform.GetPosition();
+                        light.Attenuation = ligthComponent.GetAttenuation();
                         ++indexLight;
                     });
-
         }
-        const auto &viewSpotLight = sceneRegistry.view<const SpotLightComponent, const TransformComponent>();
+        const auto &viewSpotLight  = sceneRegistry.view<const SpotLightComponent, const TransformComponent>();
         m_LightData.SpotLightCount = viewSpotLight.size_hint();
 
         if (m_LightData.SpotLightCount > 0)
         {
-            auto spotPass      = m_SpotShadowPass.lock();
-            
+            auto spotPass = m_SpotShadowPass.lock();
+
             uint32_t indexLight = 0;
             viewSpotLight.each(
                     [&](const SpotLightComponent &ligthComponent, const TransformComponent &transform)
                     {
-                        auto &light       = m_LightData.SpotLights[indexLight];
-                        light.Position    = transform.GetPosition();
-                        light.Direction   = transform.GetForwardVector();
-                        light.Color       = ligthComponent.GetColor();
-                        light.Radius      = ligthComponent.Radius;
-                        light.InnerAngle  = glm::radians(ligthComponent.InnerAngle);
-                        light.OuterAngle  = glm::radians(ligthComponent.OuterAngle);
+                        auto &light      = m_LightData.SpotLights[indexLight];
+                        light.Position   = transform.GetPosition();
+                        light.Direction  = transform.GetForwardVector();
+                        light.Color      = ligthComponent.GetColor();
+                        light.Radius     = ligthComponent.Radius;
+                        light.InnerAngle = glm::radians(ligthComponent.InnerAngle);
+                        light.OuterAngle = glm::radians(ligthComponent.OuterAngle);
                         ++indexLight;
                     });
             spotPass->UpdateLights(m_LightData);
             m_LightData.SpotLightViewProj = spotPass->GetLightViewProj();
-
         }
 
+        JobSystem::Context ctxMesh;
+
         auto meshes = sceneRegistry.view<MeshComponent, TransformComponent>();
-        for (auto&& [entity, meshComponent, transform] : meshes.each())
+        for (auto &&[entity, meshComponent, transform] : meshes.each())
         {
             if (meshComponent.Mesh != nullptr)
             {
@@ -324,25 +358,24 @@ namespace MamontEngine
             }
         }
 
-        static bool stopPlane = false;
-        static glm::mat4   invViewProj = glm::mat4(1.f);
+
+        static bool      stopPlane   = false;
+        static glm::mat4 invViewProj = glm::mat4(1.f);
         if (m_DrawCollisionBounds)
         {
-           /* const auto viewCollisions = sceneRegistry.view<TransformComponent, HeroPhysics::BoxCollision>();
-            for (auto [entity, transform, collision] : viewCollisions.each())
-            {
-                DebugRenderer::Draw(collision.GetBounds().Transform(transform.Matrix()), Color::GREEN);
-            }
+            /* const auto viewCollisions = sceneRegistry.view<TransformComponent, HeroPhysics::BoxCollision>();
+             for (auto [entity, transform, collision] : viewCollisions.each())
+             {
+                 DebugRenderer::Draw(collision.GetBounds().Transform(transform.Matrix()), Color::GREEN);
+             }
 
-            const auto viewSphereCollisions = sceneRegistry.view<TransformComponent, HeroPhysics::SphereCollision>();
-            for (auto [entity, transform, collision] : viewSphereCollisions.each())
-            {
-                DebugRenderer::Draw(collision.GetBounds().Transform(transform.Matrix()), Color::BLUE);
-            }*/
+             const auto viewSphereCollisions = sceneRegistry.view<TransformComponent, HeroPhysics::SphereCollision>();
+             for (auto [entity, transform, collision] : viewSphereCollisions.each())
+             {
+                 DebugRenderer::Draw(collision.GetBounds().Transform(transform.Matrix()), Color::BLUE);
+             }*/
 
-            
 
-             
             /*if (stopPlane == false)
             {
                 invViewProj = glm::inverse(m_SceneData.Viewproj);
@@ -351,10 +384,9 @@ namespace MamontEngine
 
             DebugRenderer::DrawFrustum(invViewProj);*/
 
-            //DebugRenderer::DrawLine(glm::vec3(1), glm::vec3(5));
+            // DebugRenderer::DrawLine(glm::vec3(1), glm::vec3(5));
 
             DebugRenderer::Update();
-
         }
     }
 
@@ -378,7 +410,7 @@ namespace MamontEngine
 
         m_LightData.HasDirectionLight = 0;
     }
-    
+
     void SceneRenderer::OnPointLightAdded(entt::registry &registry, entt::entity entity)
     {
         if (m_LightData.PointLightingCount > MAX_POINT_LIGHT)
@@ -403,12 +435,12 @@ namespace MamontEngine
             return;
         }*/
 
-       // m_LightData.SpotLightCount += 1;
+        // m_LightData.SpotLightCount += 1;
     }
 
     void SceneRenderer::OnSpotLightRemoved(entt::registry &registry, entt::entity entity)
     {
-        //m_LightData.SpotLightCount -= 0;
+        // m_LightData.SpotLightCount -= 0;
     }
 
 } // namespace MamontEngine

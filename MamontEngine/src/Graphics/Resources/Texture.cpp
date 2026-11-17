@@ -1312,7 +1312,7 @@ namespace MamontEngine
                         [&](const fastgltf::sources::URI &filePath)
                         {
                             assert(filePath.fileByteOffset == 0);
-                            assert(filePath.uri.isLocalPath());
+                            assert(filePath.uri->isLocalPath());
 
                             const auto       &uri = *filePath.uri;
                             const std::string path(uri.path().begin(), uri.path().end());
@@ -1392,12 +1392,9 @@ namespace MamontEngine
         if (newTexture->Image == VK_NULL_HANDLE)
         {
             Log::Warn("newTexture.Image is NULL");
-            return {};
         }
-        else
-        {
-            return newTexture;
-        }
+
+        return newTexture;
     }
 
 } // namespace MamontEngine

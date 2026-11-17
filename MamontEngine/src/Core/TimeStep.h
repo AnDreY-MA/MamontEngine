@@ -4,7 +4,6 @@ typedef std::chrono::time_point<std::chrono::high_resolution_clock> TimeStamp;
 
 namespace MamontEngine
 {
-
 	class TimeStep
 	{
     public:

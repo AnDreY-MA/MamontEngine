@@ -1,12 +1,13 @@
 #include "Core/JobSystem.h"
 
-#include <condition_variable>
 #include <cstdint>
 #include <deque>
 #include <mutex>
 #include <thread>
-#include "Utils/Profile.h"
 #include "Core/Log.h"
+#include "Utils/Profile.h"
+
+DEFINE_LOG_CATEGORY(LogJobSystem);
 
 namespace MamontEngine
 {
@@ -14,25 +15,24 @@ namespace MamontEngine
     {
         struct Job
         {
-            Context                             *Context{nullptr};
-            std::function<void(JobDispatchArgs)> Task;
-            uint32_t                             GroupID{0};
-            uint32_t                             GroupOffset{0};
-            uint32_t                             GroupEnd{0};
-            uint32_t                             SharedMemorySize{0};
+            Context *Context{nullptr};
+            JobTask  Task;
+            uint32_t GroupID{0};
+            uint32_t GroupOffset{0};
+            uint32_t GroupEnd{0};
         };
 
         struct JobQueue
         {
         private:
-            std::deque<Job> Queue;
-            std::mutex      Locker;
+            std::deque<Job>    Queue;
+            mutable std::mutex Locker;
 
         public:
-            void PushBack(const Job &job)
+            void PushBack(Job job)
             {
                 std::scoped_lock<std::mutex> lock(Locker);
-                Queue.push_back(job);
+                Queue.push_back(std::move(job));
             }
 
             bool PopFront(Job &job)
@@ -45,37 +45,48 @@ namespace MamontEngine
                 Queue.pop_front();
                 return true;
             }
+
+            bool Empty() const noexcept
+            {
+                std::scoped_lock lock(Locker);
+                return Queue.empty();
+            }
         };
 
 
         struct State
         {
-            uint32_t Cores{0};
-            uint32_t NumThreads{0};
+            uint32_t NumThread{0};
 
-            std::unique_ptr<JobQueue[]> jobQueueThread;
+            std::vector<std::unique_ptr<JobQueue>> ThreadQueues;
 
             std::atomic_bool        Alive{true};
             std::condition_variable WakeCondition;
             std::mutex              WakeMutex;
             std::atomic<uint32_t>   NextQueue{0};
 
-            std::vector<std::thread> Threads;
+            std::vector<std::jthread> Threads;
+
+            State()
+            {
+                NumThread = std::max(1u, std::thread::hardware_concurrency());
+
+                ThreadQueues.reserve(NumThread);
+                for (uint32_t i = 0; i < NumThread; ++i)
+                {
+                    ThreadQueues.emplace_back(std::make_unique<JobQueue>());
+                }
+
+                Threads.reserve(NumThread);
+
+                ME_LOG(LogJobSystem, Info, "Threads: {}", NumThread);
+            }
 
             ~State()
             {
-                Alive.store(false);
+                Alive.store(false, std::memory_order_release);
 
-                bool isWakeLoop{true};
-
-                std::thread waker(
-                        [&]
-                        {
-                            while (isWakeLoop)
-                            {
-                                WakeCondition.notify_all();
-                            }
-                        });
+                WakeCondition.notify_all();
 
                 for (auto &thread : Threads)
                 {
@@ -84,105 +95,126 @@ namespace MamontEngine
                         thread.join();
                     }
                 }
-                isWakeLoop = false;
-                if (waker.joinable())
+
+                ThreadQueues.clear();
+
+                Threads.clear();
+            }
+
+            bool HasWork() const
+            {
+                for (auto &queue : ThreadQueues)
                 {
-                    waker.join();
+                    if (!queue->Empty())
+                        return true;
                 }
-                jobQueueThread.reset();
+                return false;
+            }
 
-                //WakeCondition.notify_all();
+            void Execute(Job &job)
+            {
+                JobDispatchArgs args{.GroupID = job.GroupID};
+                for (uint32_t i = job.GroupOffset; i < job.GroupEnd; ++i)
+                {
+                    args.JobIndex       = i;
+                    args.GroupIndex     = i - job.GroupOffset;
+                    args.IsFirstInGroup = (i == job.GroupOffset);
+                    args.IsLastInGroup  = (i == job.GroupEnd - 1);
+                    job.Task(args);
+                }
 
+                if (job.Context->Counter.fetch_sub(1, std::memory_order_acq_rel) == 1)
+                {
+                    std::scoped_lock lock(job.Context->Mutex);
+                    job.Context->Cv.notify_all();
+                }
+            }
+
+            bool TryExecuteJob(uint32_t startIndex)
+            {
+                for (uint32_t i = 0; i < NumThread; ++i)
+                {
+                    Job job;
+                    const uint32_t queueIndex = (startIndex + i) % NumThread;
+                    if (auto &queue = ThreadQueues[queueIndex]; queue && queue->PopFront(job))
+                    {
+                        Execute(job);
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            void Submit(Job inJob)
+            {
+                std::scoped_lock lk(WakeMutex);
+
+                const uint32_t queueIndex = NextQueue.fetch_add(1, std::memory_order_relaxed) & NumThread;
+
+                ThreadQueues[queueIndex]->PushBack(std::move(inJob));
+
+                WakeCondition.notify_one();
             }
         };
         static State *s_State = nullptr;
 
-        static void Work(uint32_t inStartingQueue)
+        void Init()
         {
             PROFILE_FUNCTION();
 
-            Job job;
-            for (uint32_t i{0}; i < s_State->NumThreads; ++i)
+            assert(s_State == nullptr);
+
+            s_State = new State();
+
+            State *state = s_State;
+
+            for (uint32_t threadID{0}; threadID < s_State->NumThread; ++threadID)
             {
-                JobQueue &jobQueue = s_State->jobQueueThread[inStartingQueue % s_State->NumThreads];
-                while (jobQueue.PopFront(job))
-                {
-                    JobDispatchArgs args{.GroupID = job.GroupID};
-
-                    for (uint32_t j = job.GroupOffset; j < job.GroupEnd; ++j)
-                    {
-                        args.JobIndex       = j;
-                        args.GroupIndex     = j - job.GroupOffset;
-                        args.IsFirstInGroup = (j == job.GroupOffset);
-                        args.IsLastInGroup  = (j == job.GroupOffset - 1);
-                        job.Task(args);
-                    }
-
-                    job.Context->Counter.fetch_sub(1);
-                }
-
-                inStartingQueue++;
-            }
-        }
-
-        void Init(uint32_t inMaxThreadCount)
-        {
-            PROFILE_FUNCTION();
-
-            if (!s_State)
-            {
-                s_State = new State();
-            }
-
-            s_State->Cores      = std::thread::hardware_concurrency();
-            s_State->NumThreads = std::max(1u, s_State->Cores - inMaxThreadCount);
-
-            s_State->jobQueueThread.reset(new JobQueue[s_State->NumThreads]);
-
-            s_State->Threads.reserve(s_State->NumThreads);
-
-            for (uint32_t threadID{0}; threadID < s_State->NumThreads; ++threadID)
-            {
-                std::thread &worker = s_State->Threads.emplace_back(
-                        [threadID]
+                s_State->Threads.emplace_back(
+                        [&, threadID]
                         {
                             const std::string name = std::format("JobSystem_{}", threadID);
                             PROFILE_SETTHREADNAME(name.c_str());
 
-                            if (s_State->Alive.load())
+                            while (s_State->Alive.load(std::memory_order_acquire))
                             {
-                                Work(threadID);
+                                if (s_State->TryExecuteJob(threadID))
+                                    continue;
 
-                                std::unique_lock<std::mutex> lock(s_State->WakeMutex);
-                                s_State->WakeCondition.wait(lock);
+                                std::unique_lock lock(s_State->WakeMutex);
+                                s_State->WakeCondition.wait(lock, [&] -> bool { 
+                                    return !s_State->Alive.load(std::memory_order_acquire) || s_State->HasWork(); 
+                                    });
                             }
                         });
-
-                worker.detach();
             }
-
-            Log::Info("Initialize JobSystem with {} cores, {} threads", s_State->Cores, s_State->NumThreads);
         }
 
-        void Release()
+        void Shutdown()
         {
             delete s_State;
             s_State = nullptr;
         }
 
-        void Execute(Context &inContext, const std::function<void(JobDispatchArgs)> &&inTask)
+        void Execute(Context &inContext, const JobTask &&inTask)
         {
-            PROFILE_FUNCTION();
+            PROFILE_ZONE("Job execute: %i", inContext.Counter.load());
 
-            inContext.Counter.fetch_add(1);
+            inContext.Counter.fetch_add(1, std::memory_order_relaxed);
 
-            const Job job = {.Context = &inContext, .Task = inTask, .GroupID = 0, .GroupOffset = 0, .GroupEnd = 1, .SharedMemorySize = 0};
+            const Job job = {
+                    .Context     = &inContext,
+                    .Task        = inTask,
+                    .GroupID     = 0,
+                    .GroupOffset = 0,
+                    .GroupEnd    = 1,
+            };
 
-            s_State->jobQueueThread[s_State->NextQueue.fetch_add(1) % s_State->NumThreads].PushBack(job);
-            s_State->WakeCondition.notify_one();
+            s_State->Submit(job);
         }
 
-        void Dispatch(Context &ctx, uint32_t jobCount, uint32_t groupSize, const std::function<void(JobDispatchArgs)>&& task, size_t shareMemorySize)
+        void Dispatch(Context &ctx, uint32_t jobCount, uint32_t groupSize, const JobTask &&task)
         {
             PROFILE_FUNCTION();
 
@@ -191,9 +223,9 @@ namespace MamontEngine
 
             const uint32_t groupCount = DispatchGroupCount(jobCount, groupSize);
 
-            ctx.Counter.fetch_add(groupCount);
+            ctx.Counter.fetch_add(groupCount, std::memory_order_relaxed);
 
-            Job job = {.Context = &ctx, .Task = task, .SharedMemorySize = static_cast<uint32_t>(shareMemorySize)};
+            Job job = {.Context = &ctx, .Task = task, };
 
             for (uint32_t groupID{0}; groupID < groupCount; ++groupID)
             {
@@ -201,7 +233,8 @@ namespace MamontEngine
                 job.GroupOffset = groupID * groupSize;
                 job.GroupEnd    = std::min(job.GroupOffset + groupSize, jobCount);
 
-                s_State->jobQueueThread[s_State->NextQueue.fetch_add(1) % s_State->NumThreads].PushBack(job);
+                const uint32_t queueIndex = s_State->NextQueue.fetch_add(1) % s_State->NumThread;
+                s_State->ThreadQueues[queueIndex]->PushBack(std::move(job));
             }
 
             s_State->WakeCondition.notify_one();
@@ -215,22 +248,19 @@ namespace MamontEngine
 
         bool IsBusy(const Context &inContext)
         {
-            return inContext.Counter.load() > 0;
+            return inContext.Counter.load(std::memory_order_acquire) > 0;
         }
 
-        void Wait(const Context &inContext)
+        void Wait(Context &inContext)
         {
             PROFILE_FUNCTION();
 
-            if (IsBusy(inContext))
+            while (IsBusy(inContext))
             {
-                s_State->WakeCondition.notify_all();
-
-                Work(s_State->NextQueue.fetch_add(1) % s_State->NumThreads);
-
-                while (IsBusy(inContext))
+                if (!s_State->TryExecuteJob(0))
                 {
-                    std::this_thread::yield();
+                    std::unique_lock lock(inContext.Mutex);
+                    inContext.Cv.wait(lock, [&] { return inContext.Counter.load(std::memory_order_acquire) == 0; });
                 }
             }
         }

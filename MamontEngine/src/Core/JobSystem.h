@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <condition_variable>
+
 namespace MamontEngine
 {
     namespace JobSystem
@@ -12,25 +14,28 @@ namespace MamontEngine
             uint32_t GroupIndex{0};
             bool     IsFirstInGroup{false};
             bool     IsLastInGroup{false};
-            void    *ShareMemory{nullptr};
         };
 
-        void Init(uint32_t inMaxThreadCount = 1);
-        void Release();
-
+        using JobTask = std::function<void(const JobDispatchArgs &)>;
         struct Context
         {
             std::atomic<uint32_t> Counter{0};
+            std::mutex            Mutex;
+            std::condition_variable Cv;
         };
 
-        void Execute(Context &inContext, const std::function<void(JobDispatchArgs)> &&inTask);
+        void Init();
+        
+        void Shutdown();
 
-        void Dispatch(Context &ctx, uint32_t jobCount, uint32_t groupSize, const std::function<void(JobDispatchArgs)> &&task, size_t shareMemorySize = 0);
+        void Execute(Context &inContext, const JobTask &&inTask);
+
+        void Dispatch(Context &ctx, uint32_t jobCount, uint32_t groupSize, const JobTask &&task);
 
         uint32_t DispatchGroupCount(uint32_t jobCount, uint32_t groupSize);
 
         bool IsBusy(const Context &inContext);
 
-        void Wait(const Context &inContext);
+        void Wait(Context &inContext);
     } // namespace JobSystem
 } // namespace MamontEngine

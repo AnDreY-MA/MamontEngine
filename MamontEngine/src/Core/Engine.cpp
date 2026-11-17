@@ -51,13 +51,13 @@ namespace MamontEngine
 
         m_TimeStep = new TimeStep();
 
-        JobSystem::Init(3);
-
         m_Window = std::make_shared<WindowCore>();
         m_InputSystem = std::make_unique<InputSystem>();
         m_Window->RegisterMessagesCallbacks(InputMessagesCallback, m_InputSystem.get());
 
         m_ContextDevice = std::make_unique<VkContextDevice>(m_Window.get());
+
+        JobSystem::Init();
 
         TextureManager::GetInstance().Init();
 
@@ -103,9 +103,6 @@ namespace MamontEngine
 
         MaterialManager::Get()->SetupDefaults();
 
-        unsigned int framesCount{0};
-        auto         halfSecCap = std::chrono::nanoseconds::zero();
-
         while (!m_Window->IsRequestQuit())
         {
             const auto deltaTime = ImGui::GetIO().DeltaTime;
@@ -142,6 +139,7 @@ namespace MamontEngine
 
                 m_Renderer->Render();
             }
+
         }
     }
 
@@ -172,7 +170,7 @@ namespace MamontEngine
 
             m_ContextDevice.reset();
 
-            JobSystem::Release();
+            JobSystem::Shutdown();
 
             m_Log.reset();
 
@@ -208,7 +206,9 @@ namespace MamontEngine
 
     void MEngine::ReloadShaders()
     {
-        m_Renderer->InitPipelines();
+        m_ContextDevice->GetCurrentFrame().Deleteions.PushFunction([&]() {
+                    m_Renderer->InitPipelines();
+            });
     }
 
     AudioSystem &MEngine::GetAudioSystem() const

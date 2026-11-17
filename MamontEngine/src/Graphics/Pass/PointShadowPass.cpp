@@ -194,6 +194,22 @@ namespace MamontEngine
         };
 
         const auto &contextDevice = MEngine::Get().GetContextDevice();
+        vkCmdSetDepthBias(cmd, 1.25f, 0.f, 1.75f);
+        const VkViewport viewport = {.x        = 0.0f,
+                                     .y        = 0.0f,
+                                     .width    = static_cast<float>(extent.width),
+                                     .height   = static_cast<float>(extent.height),
+                                     .minDepth = 0.0f,
+                                     .maxDepth = 1.0f};
+
+        const VkRect2D scissor = {.offset = {0, 0}, .extent = extent};
+
+        vkCmdSetViewport(cmd, 0, 1, &viewport);
+        vkCmdSetScissor(cmd, 0, 1, &scissor);
+
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_Pipeline->Pipeline);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_Pipeline->Layout, 0, 1, &globalDescriptor.first, 0, nullptr);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_Pipeline->Layout, 1, 1, &globalDescriptor.second, 0, nullptr);
 
         for (uint32_t l = 0; l < m_LightCount; ++l)
         {
@@ -201,7 +217,6 @@ namespace MamontEngine
             VkUtil::PipelineBarrier(cmd, shadowImage.Image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
             for (uint32_t faceIndex = 0; faceIndex < SHADOW_FACE_NUM; ++faceIndex)
             {
-                
                 VkRenderingAttachmentInfo depthAttachment =
                         vkinit::depth_attachment_info(contextDevice.PointShadowMapImageViews[l * SHADOW_FACE_NUM + faceIndex]);
                 depthAttachment.clearValue.depthStencil   = {1.f, 0};
@@ -211,22 +226,6 @@ namespace MamontEngine
                 const VkRenderingInfo renderCascadeInfo = vkinit::rendering_info(extent, nullptr, &depthAttachment);
 
                 vkCmdBeginRendering(cmd, &renderCascadeInfo);
-                //vkCmdSetDepthBias(cmd, 1.25f, 0.f, 1.75f);
-                const VkViewport viewport = {.x        = 0.0f,
-                                             .y        = 0.0f,
-                                             .width    = static_cast<float>(extent.width),
-                                             .height   = static_cast<float>(extent.height),
-                                             .minDepth = 0.0f,
-                                             .maxDepth = 1.0f};
-
-                const VkRect2D scissor = {.offset = {0, 0}, .extent = extent};
-
-                vkCmdSetViewport(cmd, 0, 1, &viewport);
-                vkCmdSetScissor(cmd, 0, 1, &scissor);
-
-                vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_Pipeline->Pipeline);
-                vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_Pipeline->Layout, 0, 1, &globalDescriptor.first, 0, nullptr);
-                vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_Pipeline->Layout, 1, 1, &globalDescriptor.second, 0, nullptr);
 
                 for (const auto &object : inDrawContext.OpaqueSurfaces)
                 {
@@ -318,46 +317,14 @@ namespace MamontEngine
             glm::mat4 proj = glm::perspectiveRH_ZO(glm::radians(90.f), 1.f, PointShadowNearPlane, light.Radius);
             //proj[1][1] *= -1.0f;
 
-            /*for (uint32_t faceIndex = 0; faceIndex < SHADOW_FACE_NUM; ++faceIndex)
+            for (uint32_t faceIndex = 0; faceIndex < SHADOW_FACE_NUM; ++faceIndex)
             {
                 const auto &face = CubeFaces[faceIndex];
 
                 const glm::mat4 view = glm::lookAtRH(light.Position, light.Position + face.Direction, face.Up);
 
                 m_ShadowFaceCubes[i * SHADOW_FACE_NUM + faceIndex] = proj * view;
-            }*/
-           for (uint32_t f = 0; f < SHADOW_FACE_NUM; ++f)
-            { 
-                glm::mat4 view = glm::mat4(1.0f);
-                switch (f)
-                {
-                    case 0: // POSITIVE_X
-                        view = glm::rotate(view, glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-                        view = glm::rotate(view, glm::radians(180.0f), glm::vec3(1.0f, 0.0f, 0.0f));
-                        break;
-                    case 1: // NEGATIVE_X
-                        view = glm::rotate(view, glm::radians(-90.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-                        view = glm::rotate(view, glm::radians(180.0f), glm::vec3(1.0f, 0.0f, 0.0f));
-                        break;
-                    case 2: // POSITIVE_Y
-                        view = glm::rotate(view, glm::radians(-90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
-                        break;
-                    case 3: // NEGATIVE_Y
-                        view = glm::rotate(view, glm::radians(90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
-                        break;
-                    case 4: // POSITIVE_Z
-                        view = glm::rotate(view, glm::radians(180.0f), glm::vec3(1.0f, 0.0f, 0.0f));
-                        break;
-                    case 5: // NEGATIVE_Z
-                        view = glm::rotate(view, glm::radians(180.0f), glm::vec3(0.0f, 0.0f, 1.0f));
-                        break;
-                }
-
-                m_ShadowFaceCubes[i * SHADOW_FACE_NUM + f] = proj * view * glm::translate(glm::mat4(1.f), -light.Position);
             }
         }
-
-        //const auto currentFrame = MEngine::Get().GetContextDevice().GetFrame();
-        //CopyDataToDynamicBuffer(&m_Buffer[currentFrame], m_ShadowFaceCubes.data(), &m_StagingBuffers[currentFrame]);
     }
 }

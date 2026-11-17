@@ -27,9 +27,11 @@
 #include "ECS/SceneRenderer.h"
 // #define VMA_IMPLEMENTATION
 #include <vk_mem_alloc.h>
+#include <Core/TimeStep.h>
 
 namespace MamontEngine
 {
+    DEFINE_LOG_CATEGORY(LogRenderer);
     const std::string RootDirectories = PROJECT_ROOT_DIR;
 
     Renderer::Renderer(VkContextDevice &inDeviceContext, const std::shared_ptr<WindowCore> &inWindow) 
@@ -73,24 +75,34 @@ namespace MamontEngine
         const VkDevice device = LogicalDevice::GetDevice();
         vkDeviceWaitIdle(device);
 
+        TimeStep timer{};
+
         const std::pair<VkFormat, VkFormat> inImageFormats{m_DeviceContext.DrawImage.ImageFormat, m_DeviceContext.DepthImage.ImageFormat};
 
         const std::array<VkDescriptorSetLayout, 2> layouts{m_DeviceContext.GPUSceneDataDescriptorLayout, m_DeviceContext.BindlessDescriptorLayout};
         const std::array<VkDescriptorSetLayout, 1> skyLayouts{m_DeviceContext.GPUSceneDataDescriptorLayout};
 
+        JobSystem::Context ctxPipelines;
+
         if (m_RenderPipeline)
         {
             m_RenderPipeline.reset();
         }
+
+        JobSystem::Execute(ctxPipelines, [&](auto& args) {
+                               m_RenderPipeline = std::make_shared<RenderPipeline>(device, layouts, inImageFormats);
+            });
+        JobSystem::Execute(ctxPipelines, [&](auto &args) { m_SkyPass->CreatePipeline(skyLayouts, inImageFormats); });
+        JobSystem::Execute(ctxPipelines, [&](auto &args) { m_CascadeShadowPass->CreatePipeline(layouts, m_DeviceContext.CascadeDepthImage.ImageFormat); });
+        JobSystem::Execute(ctxPipelines, [&](auto &args) { m_PointShadowPass->CreatePipeline(layouts, m_DeviceContext.CascadeDepthImage.ImageFormat); });
+        JobSystem::Execute(ctxPipelines, [&](auto &args) { m_SpotShadowPass->CreatePipeline(layouts, m_DeviceContext.CascadeDepthImage.ImageFormat); });
         
-        m_RenderPipeline = std::make_shared<RenderPipeline>(device, layouts, inImageFormats);
-
-        m_SkyPass->CreatePipeline(skyLayouts, inImageFormats);
-        m_CascadeShadowPass->CreatePipeline(layouts, m_DeviceContext.CascadeDepthImage.ImageFormat);
-        m_PointShadowPass->CreatePipeline(layouts, m_DeviceContext.CascadeDepthImage.ImageFormat);
-        m_SpotShadowPass->CreatePipeline(layouts, m_DeviceContext.CascadeDepthImage.ImageFormat);
-
+        
+        JobSystem::Wait(ctxPipelines);
         DebugRenderer::Init(device, layouts);
+        timer.Update();
+
+        ME_LOG(LogRenderer, Info, "Init pipelines of time: {}", timer.GetMillis());
 
     }
 

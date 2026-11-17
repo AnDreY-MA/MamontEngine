@@ -20,14 +20,6 @@ void main()
   outPos = worldPosition;
   outUV = v.uv;
 
-  if(gl_VertexIndex == 0)
-  {
-	debugPrintfEXT("PointShadow viewProj 0 = %v4f", viewProj[0]);
-	debugPrintfEXT("PointShadow viewProj 1 = %v4f", viewProj[1]);
-	debugPrintfEXT("PointShadow viewProj 2 = %v4f", viewProj[2]);
-	debugPrintfEXT("PointShadow viewProj 3 = %v4f", viewProj[3]);
-  }
-
   gl_Position = viewProj * worldPosition;
 
 }

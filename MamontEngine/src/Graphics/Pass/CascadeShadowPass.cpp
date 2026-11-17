@@ -49,7 +49,7 @@ namespace MamontEngine
                                  const DrawContext                          &inDrawContext,
                                  const glm::mat4                            &viewproj)
     {
-        PROFILE_ZONE("DirectLightPass::Render");
+        PROFILE_FUNCTION();
 
         const VkCommandBufferInheritanceRenderingInfo inheritanceDynamicInfo = {
             .sType                   = VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_RENDERING_INFO,

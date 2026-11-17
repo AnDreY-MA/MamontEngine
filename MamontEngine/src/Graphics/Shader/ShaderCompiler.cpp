@@ -1,15 +1,16 @@
 #include "ShaderCompiler.h"
-#include "Core/Log.h"
-#include <shaderc/shaderc.hpp>
 #include <algorithm>
-#include <ranges>
-#include <fstream>
-#include <sstream>
 #include <filesystem>
+#include <fstream>
+#include <ranges>
+#include <shaderc/shaderc.hpp>
+#include <sstream>
+#include "Core/Log.h"
+#include "Core/TimeStep.h"
 
 namespace
 {
-    std::string ReadFile(std::string& path)
+    std::string ReadFile(std::string &path)
     {
         std::ifstream file(path, std::ios::binary);
         if (!file.is_open())
@@ -64,14 +65,12 @@ namespace
         std::vector<IncludeData> &m_Includes;
 
     public:
-        ShaderIncluder(std::reference_wrapper<std::vector<IncludeData>> includes) 
-            : m_Includes(includes.get())
+        ShaderIncluder(std::reference_wrapper<std::vector<IncludeData>> includes) : m_Includes(includes.get())
         {
-
         }
 
     private:
-        shaderc_include_result* GetInclude(const char* requestSource, shaderc_include_type type, const char* requestingSource, size_t includeDepth) override
+        shaderc_include_result *GetInclude(const char *requestSource, shaderc_include_type type, const char *requestingSource, size_t includeDepth) override
         {
             std::string name;
             std::string contents;
@@ -87,7 +86,7 @@ namespace
                 requestingDirs.push_back(requestDir);
             }
 
-            for (const auto& requestingDir : requestingDirs | std::views::reverse)
+            for (const auto &requestingDir : requestingDirs | std::views::reverse)
             {
                 const auto requested_path = std::filesystem::weakly_canonical(requestingDir / requestSource);
                 if (std::filesystem::exists(requested_path))
@@ -100,29 +99,36 @@ namespace
 
             auto &result = m_Includes.emplace_back(std::make_unique_for_overwrite<shaderc_include_result>(), name, contents);
 
-            *result.IncludeResult = shaderc_include_result {
-                .source_name = result.FileName.data(),
-                .source_name_length = result.FileName.size(), 
-                .content = result.Content.data(),
-                .content_length     = result.Content.size(),
+            *result.IncludeResult = shaderc_include_result{
+                    .source_name        = result.FileName.data(),
+                    .source_name_length = result.FileName.size(),
+                    .content            = result.Content.data(),
+                    .content_length     = result.Content.size(),
             };
 
             return result.IncludeResult.get();
         }
 
-        void ReleaseInclude(shaderc_include_result *) override {}
+        void ReleaseInclude(shaderc_include_result *) override
+        {
+        }
     };
-}
+} // namespace
 
 namespace MamontEngine
 {
+    DEFINE_LOG_CATEGORY(LogCompileShader);
+    constexpr bool IsCompileDebug = false;
+
     std::optional<ShaderCompilationResult> CompileShaderFromFile(std::string_view inPath, ShaderCompilationOptions inOptions)
     {
+        TimeStep   timer{};
+
         const shaderc::Compiler compiler;
 
-        std::string src;
+        std::string   src;
         std::ifstream file(std::string(inPath), std::ios::binary);
-        
+
         std::ostringstream ss;
         ss << file.rdbuf();
 
@@ -155,9 +161,13 @@ namespace MamontEngine
         std::vector<std::string> includeFiles;
         std::ranges::transform(includes, std::back_inserter(includeFiles), &IncludeData::FileName);
 
-        return ShaderCompilationResult{
-            .SPIRV = std::vector(compilatioResult.begin(), compilatioResult.end()), 
-            .Files = includeFiles
-        };
+        if (IsCompileDebug)
+        {
+            timer.Update();
+
+            ME_LOG(LogCompileShader, Info, "Shader: {} compiled in time: {}", inPath.data(), timer.GetMillis());
+        }
+
+        return ShaderCompilationResult{.SPIRV = std::vector(compilatioResult.begin(), compilatioResult.end()), .Files = includeFiles};
     }
-}
+} // namespace MamontEngine

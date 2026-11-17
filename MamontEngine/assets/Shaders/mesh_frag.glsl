@@ -154,7 +154,6 @@ void main()
         const float dist = distance(spotLight.Position, inPos);
         const vec3 L = normalize(toLight);
         
-        
         const float angularAttenuation = CalculateSpotLightAttenuation(L, spotLight.Direction, spotLight.InnerAngle, spotLight.OuterAngle);
 
         const float distanceAttenuation = CalcualteDistanceAttenuation(dist, spotLight.Radius);
