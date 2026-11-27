@@ -1,7 +1,7 @@
 #include "Physics/Collision/BoxCollision.h"
-#include "Utils/Reflection.h"
-#include "Graphics/DebugRenderer.h"
 #include "Core/Log.h"
+#include "Graphics/DebugRenderer.h"
+#include "Utils/Reflection.h"
 
 namespace
 {
@@ -52,34 +52,56 @@ namespace
 
         return vertices;
     }
-}
+
+    static constexpr uint8_t FACE_INDICES[6][4] = {
+            {0, 4, 5, 1}, // -X
+            {3, 2, 6, 7}, // +X
+            {0, 3, 7, 4}, // -Y
+            {1, 5, 6, 2}, // +Y
+            {0, 1, 2, 3}, // -Z
+            {4, 7, 6, 5}  // +Z
+    };
+
+    static constexpr glm::vec3 FACE_NORMALS[6] = {
+        {-1.f, 0.f, 0.f}, {1.f, 0.f, 0.f}, {0.f, -1.f, 0.f}, {0.f, 1.f, 0.f}, {0.f, 0.f, -1.f}, {0.f, 0.f, 1.f}
+    };
+} // namespace
 
 namespace MamontEngine
 {
-	namespace HeroPhysics
-	{
-        IMPLEMENT_REFLECT_COMPONENT(BoxCollision, "BoxCollision Component")
+    namespace HeroPhysics
+    {
+        IMPLEMENT_REFLECT_OBJECT(BoxCollision, "Box Collision")
         {
             meta.data<&BoxCollision::m_HalfExtent>(entt::hashed_string{"HalfExtent"}, "Half Extent");
-		}
+        }
         FINISH_REFLECT()
 
-		glm::mat3 BoxCollision::BuildInverseInertia(const float inMass) const
+        glm::mat3 BoxCollision::BuildInverseInertia(const float inMass) const
         {
-            glm::mat3 inertia{glm::mat3(1.f)};
-            
+            const float     factor{3.f / inMass};
+            const glm::vec3 sqExtent{m_HalfExtent * m_HalfExtent};
+
+            const glm::vec3 inverseInertial{
+                    factor / (sqExtent.y + sqExtent.z),
+                    factor / (sqExtent.x + sqExtent.z),
+                    factor / (sqExtent.x + sqExtent.y),
+            };
+
+            glm::mat3 inertia = glm::mat3{inverseInertial.x, 0.0f, 0.0f, 0.0f, inverseInertial.y, 0.0f, 0.0f, 0.0f, inverseInertial.z};
+
             return inertia;
         }
 
         std::vector<glm::vec3> BoxCollision::GetAxes(const glm::quat &inOrientation) const
         {
+            const glm::mat3 matOrientation = glm::mat3(inOrientation);
+
             std::vector<glm::vec3> axes;
             axes.resize(3);
-
-            const glm::mat3 matOrientation = glm::mat3(inOrientation);
-            axes[0]                          = (matOrientation * glm::vec3(1.0f, 0.0f, 0.0f));
-            axes[1]                  = (matOrientation * glm::vec3(0.0f, 1.0f, 0.0f));
-            axes[2]                          = (matOrientation * glm::vec3(0.0f, 0.0f, 1.0f));
+            axes[0]                        = (matOrientation * glm::vec3(1.0f, 0.0f, 0.0f));
+            axes[1]                        = (matOrientation * glm::vec3(0.0f, 1.0f, 0.0f));
+            axes[2]                        = (matOrientation * glm::vec3(0.0f, 0.0f, 1.0f));
 
             return axes;
         }
@@ -93,8 +115,8 @@ namespace MamontEngine
 
         std::pair<int, int> BoxCollision::GetMinMaxVertexInAxis(const glm::vec3 &axis) const
         {
-            const auto vertices = GetBoxVertices(GetBounds());
-            int minVertex = 0, maxVertex = 0;
+            const auto vertices  = GetBoxVertices(GetBounds());
+            int        minVertex = 0, maxVertex = 0;
             float      minCorrelation = FLT_MAX, maxCorrelation = -FLT_MAX;
             for (size_t i = 0; i < vertices.size(); ++i)
             {
@@ -115,18 +137,29 @@ namespace MamontEngine
 
         std::pair<glm::vec3, glm::vec3> BoxCollision::GetMinMaxVertexOnAxis(const glm::mat4 &inWorldTransform, const glm::vec3 &axis) const
         {
-            const glm::vec3 localAxis = glm::transpose(glm::mat3(inWorldTransform)) * axis;
+            const glm::mat3 rotation{glm::mat3(inWorldTransform)};
+            const glm::vec3 localAxis = glm::transpose(rotation) * axis;
 
-            const auto vertices = GetBoxVertices(GetBounds());
+            const glm::vec3 localMax{
+                localAxis.x >= 0.f ? m_HalfExtent.x : -m_HalfExtent.x,
+                localAxis.y >= 0.f ? m_HalfExtent.y : -m_HalfExtent.y,
+                localAxis.z >= 0.f ? m_HalfExtent.z : -m_HalfExtent.z,
+            };
+            const glm::vec3 localMin = -localMax;
+
+            const glm::vec3 worldMin = glm::vec3(inWorldTransform * glm::vec4(localMin, 1.f));
+            const glm::vec3 worldMax = glm::vec3(inWorldTransform * glm::vec4(localMax, 1.f));
+
+            /*const auto vertices = GetBoxVertices(GetBounds());
 
             const auto [minVertex, maxVertex] = GetMinMaxVertexInAxis(localAxis);
 
             std::pair<glm::vec3, glm::vec3> result;
 
             result.first  = inWorldTransform * glm::vec4(vertices[minVertex], 1.f);
-            result.second = inWorldTransform * glm::vec4(vertices[maxVertex], 1.f);
+            result.second = inWorldTransform * glm::vec4(vertices[maxVertex], 1.f);*/
 
-            return result;
+            return {worldMin, worldMax};
         }
 
         struct Line
@@ -137,33 +170,65 @@ namespace MamontEngine
 
         void BoxCollision::GetIncindentRefPolygon(const glm::mat4 &inWorldTransform, const glm::vec3 &axis, ReferencePolygon &outRefPolygon) const
         {
-            const glm::mat3 invNormalMatrix{glm::transpose(inWorldTransform)};
-            const glm::mat3 normalMatrix{glm::inverse(invNormalMatrix)};
+            outRefPolygon = {};
 
-            const glm::vec3 localAxis{invNormalMatrix * axis};
+            const glm::mat3 rotation{glm::mat3(inWorldTransform)};
+            const glm::vec3 localAxis{glm::transpose(rotation) * axis};
 
-            const auto [minVertex, maxVertex] = GetMinMaxVertexInAxis(localAxis);
+            const glm::vec3 absAxis{glm::abs(localAxis)};
 
-            constexpr int indicesEdges[12][2] = {
-                {0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}
-            };
+            uint32_t axisIndex{0};
+            if (absAxis.y > absAxis.x)
+                axisIndex = 1;
+
+            if (absAxis.z > absAxis[axisIndex])
+                axisIndex = 2;
+
+            const bool isPositive{localAxis[axisIndex] >= 0.f};
+
+            const uint32_t faceIndex = axisIndex * 2 + (isPositive ? 1 : 0);
+
             const auto vertices = GetBoxVertices(GetBounds());
 
-            std::vector<Line> edges;
-            edges.reserve(12);
-
-            for (size_t i = 0; i < 12; ++i)
+            for (uint32_t i = 0; i < 4; ++i)
             {
-                const Line line{
-                    .Start = vertices[indicesEdges[i][0]], .End = vertices[indicesEdges[i][1]]
-                };
-                edges.push_back(line);
+                const glm::vec3 localVertex{vertices[FACE_INDICES[faceIndex][i]]};
+
+                outRefPolygon.Faces[i] = glm::vec3(inWorldTransform * glm::vec4(localVertex, 1.f));
             }
 
-            for (const auto& edge : edges)
+            outRefPolygon.Normal = glm::normalize(rotation * FACE_NORMALS[faceIndex]);
+
+            outRefPolygon.FaceCount = 4;
+
+            for (uint32_t i = 0; i < 4; ++i)
             {
-                DebugRenderer::DrawLine(edge.Start, edge.End, Color::RED);
+                const glm::vec3 &current = outRefPolygon.Faces[i];
+                const glm::vec3 &next = outRefPolygon.Faces[(i + 1) % 4];
+
+                const glm::vec3 edge = next - current;
+
+                const glm::vec3 inNormal = glm::normalize(glm::cross(outRefPolygon.Normal, edge));
+
+                Plane &plane = outRefPolygon.AdjacentPlanes[i];
+                plane.Normal = inNormal;
+                plane.Distance = glm::dot(inNormal, current);
             }
+
+            outRefPolygon.PlaneCount = 4;
+
+            //std::array<Line, 12> edges{};
+
+            /*for (size_t i = 0; i < 12; ++i)
+            {
+                const Line line{.Start = vertices[indicesEdges[i][0]], .End = vertices[indicesEdges[i][1]]};
+                edges[i] = line;
+            }*/
+
+            /*for (const auto &edge : edges)
+            {
+                DebugRenderer::DrawLine(glm::vec3(0.1f), glm::vec3(5.f), Color::RED);
+            }*/
         }
-	}
-}
+    } // namespace HeroPhysics
+} // namespace MamontEngine

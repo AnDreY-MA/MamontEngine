@@ -21,6 +21,7 @@
 #include "Utils/VkImages.h"
 #include "Utils/VkInitializers.h"
 #include "Utils/VkPipelines.h"
+#include "Components/BoxCollisionComponent.h"
 
 namespace
 {
@@ -109,112 +110,12 @@ namespace MamontEngine
         m_DrawContext.Clear();
     }
 
-    void SceneRenderer::Render(VkCommandBuffer inCmd, std::pair<VkDescriptorSet, VkDescriptorSet> globalDescriptor, const RenderPipeline *inRenderPipeline)
+    void SceneRenderer::Render(VkCommandBuffer inCmd, std::pair<VkDescriptorSet, VkDescriptorSet> globalDescriptor)
     {
-        PROFILE_ZONE("SceneRenderer::Render");
-
-        vkCmdBindPipeline(inCmd, VK_PIPELINE_BIND_POINT_GRAPHICS, inRenderPipeline->OpaquePipeline->Pipeline);
-
-        vkCmdBindDescriptorSets(inCmd, VK_PIPELINE_BIND_POINT_GRAPHICS, inRenderPipeline->OpaquePipeline->Layout, 0, 1, &globalDescriptor.first, 0, nullptr);
-        vkCmdBindDescriptorSets(inCmd, VK_PIPELINE_BIND_POINT_GRAPHICS, inRenderPipeline->OpaquePipeline->Layout, 1, 1, &globalDescriptor.second, 0, nullptr);
-
-        constexpr uint32_t constantsSize{static_cast<uint32_t>(sizeof(GPUDrawPushConstants))};
-
-        const auto &sceneBuffer = MEngine::Get().GetContextDevice().GetFrameAt(0).SceneDataBuffer;
-
-        const auto materialBufferAddress{MaterialAllocator::GetBufferAddess()};
-
-        const auto draw = [&](const RenderObject &r)
-        {
-            vkCmdBindIndexBuffer(inCmd, r.IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
-
-            const GPUDrawPushConstants push_constants{.WorldMatrix    = r.Transform,
-                                                      .SceneBuffer    = sceneBuffer.Address,
-                                                      .VertexBuffer   = r.VertexAddress,
-                                                      .MaterialBuffer = materialBufferAddress,
-                                                      .MaterialIndex  = r.MaterialIndex};
-
-            vkCmdPushConstants(inCmd,
-                               inRenderPipeline->OpaquePipeline->Layout,
-                               VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-                               0,
-                               constantsSize,
-                               &push_constants);
-
-            vkCmdDrawIndexed(inCmd, r.IndexCount, 1, r.FirstIndex, 0, 0);
-        };
-
-        m_DrawObjectCount = 0;
-
-        JobSystem::Context ctx;
-
-        const auto drawObjects = [&](std::span<const RenderObject> objects) -> void
-        {
-            /*for (const auto &object : objects)
-            {
-                if (IsNodeVisible(m_EditorCamera->GetFrustum(), object.Transform, object.SphereBound))
-                {
-                    draw(object);
-                    m_DrawObjectCount++;
-                }
-            }*/
-            JobSystem::Dispatch(ctx,
-                                objects.size(),
-                                256,
-                                [&, objects](const JobSystem::JobDispatchArgs &args)
-                                {
-                                    const auto &object = objects[args.JobIndex];
-                                    if (IsNodeVisible(m_EditorCamera->GetFrustum(), object.Transform, object.SphereBound))
-                                    {
-                                        draw(object);
-                                        m_DrawObjectCount++;
-                                    }
-                                });
-        };
-
-
-
-        // Opaque Draw
-        if (!m_DrawContext.OpaqueSurfaces.empty())
-        {
-            drawObjects(m_DrawContext.OpaqueSurfaces);
-        }
-        /*for (const auto &object : m_DrawContext.OpaqueSurfaces)
-        {
-            if (IsNodeVisible(m_EditorCamera->GetFrustum(), object.Transform, object.SphereBound))
-            {
-                draw(object);
-                m_DrawObjectCount++;
-            }
-        }*/
-
-        if (!m_DrawContext.TransparentSurfaces.empty())
-        {
-            drawObjects(m_DrawContext.TransparentSurfaces);
-        }
-        JobSystem::Wait(ctx);
-
-        /* const auto& meshView = m_Scene->GetRegistry().view<MeshComponent>();
-         for (const auto& [entity, mesh] : meshView.each())
-         {
-             const auto& model = mesh.Mesh;
-             if (!model)
-                 continue;
-
-
-         }
-         const glm::mat4 viewProj         = m_Camera->GetProjection() * m_Camera->GetViewMatrix();
-         const FrustumPlane    frustumPlane = ExtractFrustumPlanes(viewProj);*/
-
         if (m_DrawCollisionBounds)
         {
             DebugRenderer::Render(inCmd);
         }
-
-        /*for (const auto &r : transp_draws)
-        {
-            draw(m_DrawContext.TransparentSurfaces[r]);
-        }*/
     }
 
     void SceneRenderer::Update(const VkExtent2D &inWindowExtent, float inDeltaTime)
@@ -363,13 +264,13 @@ namespace MamontEngine
         static glm::mat4 invViewProj = glm::mat4(1.f);
         if (m_DrawCollisionBounds)
         {
-            /* const auto viewCollisions = sceneRegistry.view<TransformComponent, HeroPhysics::BoxCollision>();
-             for (auto [entity, transform, collision] : viewCollisions.each())
+             const auto viewCollisions = sceneRegistry.view<TransformComponent, BoxCollisionComponent>();
+             for (const auto& [entity, transform, collision] : viewCollisions.each())
              {
-                 DebugRenderer::Draw(collision.GetBounds().Transform(transform.Matrix()), Color::GREEN);
+                 DebugRenderer::Draw(collision.Box->GetBounds().Transform(transform.Matrix()), Color::GREEN);
              }
 
-             const auto viewSphereCollisions = sceneRegistry.view<TransformComponent, HeroPhysics::SphereCollision>();
+             /*const auto viewSphereCollisions = sceneRegistry.view<TransformComponent, HeroPhysics::SphereCollision>();
              for (auto [entity, transform, collision] : viewSphereCollisions.each())
              {
                  DebugRenderer::Draw(collision.GetBounds().Transform(transform.Matrix()), Color::BLUE);

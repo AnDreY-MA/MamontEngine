@@ -5,119 +5,222 @@
 
 namespace MamontEngine
 {
-namespace HeroPhysics
-{
-    enum class EMotionType
-    { Static = 0, Dynamic, Kinematic };
-    //REFLECT_ENUM(EMotionType)
-
-    class CollisionShape;
-
-	class Rigidbody final : public NonCopyable
+    namespace HeroPhysics
     {
-       REFLECT()
-
-    public:
-        Rigidbody();
-        ~Rigidbody() = default;
-
-        inline UID GetID() const
+        enum class EMotionType
         {
-            return m_Id;
-        }
+            Static = 0,
+            Dynamic,
+            Kinematic
+        };
+        // REFLECT_ENUM(EMotionType)
 
-        inline const glm::vec3 &GetPosition() const
+        class CollisionShape;
+
+        class Rigidbody final : public NonCopyable
         {
-            return m_Position;
-        }
-        inline const glm::quat &GetRotation() const
-        {
-            return m_Rotation;
-        }
+            REFLECT()
 
-        inline glm::mat4 GetWorldTransform() const
-        {
-            return glm::translate(m_Position) * glm::mat4(m_Rotation);
-        }
+        public:
+            Rigidbody();
+            ~Rigidbody() = default;
 
-        inline const glm::vec3 &GetLinearVelocity() const
-        {
-            return m_LinearVelocity;
-        }
-        inline const glm::vec3 &GetAngularVelocity() const
-        {
-            return m_AngularVelocity;
-        }
+            inline UID GetID() const
+            {
+                return m_Id;
+            }
 
-        inline const glm::vec3 &GetTorque() const
-        {
-            return m_Torque;
-        }
+            inline const glm::vec3 &GetPosition() const
+            {
+                return m_Position;
+            }
+            inline const glm::quat &GetRotation() const
+            {
+                return m_Rotation;
+            }
 
-        inline const glm::mat3 &GetInverseInertia() const { return m_InverseInertia; }
+            inline glm::mat4 GetWorldTransform() const
+            {
+                return glm::translate(m_Position) * glm::mat4(m_Rotation);
+            }
 
-        inline float GetMass() const { return m_Mass; }
+            inline const glm::vec3 &GetLinearVelocity() const
+            {
+                return m_LinearVelocity;
+            }
+            inline const glm::vec3 &GetAngularVelocity() const
+            {
+                return m_AngularVelocity;
+            }
 
-        inline float GetInverseMass() const { return 1.f; }
+            inline const glm::vec3 &GetTorque() const
+            {
+                return m_Torque;
+            }
 
-        inline float GetAngularFactor() const { return m_AngularFactor; }
+            inline const glm::mat3 &GetInverseInertia() const
+            {
+                return m_InverseInertia;
+            }
 
-        inline float GetRestitution() const { return m_Restitution; }
+            glm::mat3 GetInverseInertiaWorld() const;
 
-        inline float GetFriction() const { return m_Friction; }
+            inline float GetMass() const
+            {
+                return m_Mass;
+            }
 
-        const std::shared_ptr<CollisionShape> &GetShape() const { return m_Shape; }
+            inline float GetInverseMass() const
+            {
+                return m_InverseMass;
+            }
 
-        void SetCollisionShape(const std::shared_ptr<CollisionShape> &inShape);
+            inline float GetAngularFactor() const
+            {
+                return m_AngularFactor;
+            }
 
-        inline void SetPosition(const glm::vec3 &inValue) { m_Position = inValue; }
+            inline float GetRestitution() const
+            {
+                return m_Restitution;
+            }
 
-        inline void SetRotation(const glm::quat &inValue) { m_Rotation = inValue; }
+            inline float GetFriction() const
+            {
+                return m_Friction;
+            }
 
-        inline void SetLinearVelocity(const glm::vec3 &inValue) { m_LinearVelocity = inValue; }
+            inline const CollisionShape* GetShape() const
+            {
+                return m_Shape.get();
+            }
 
-        inline void SetAngularVelocity(const glm::vec3 &inValue) { m_AngularVelocity = inValue; }
+            void SetMotionType(EMotionType inType)
+            {
+                if (m_MotionType == inType)
+                    return;
 
-        inline void SetMass(float inMass) { m_Mass = inMass; }
+                m_MotionType = inType;
+                UpdateMassProperties();
+            }
 
-        inline bool IsStatic() const { return m_MotionType == EMotionType::Static; }
+            void SetCollisionShape(const std::shared_ptr<CollisionShape> &inShape);
 
-        inline bool IsKinematic() const { return m_MotionType == EMotionType::Kinematic; }
+            inline void SetPosition(const glm::vec3 &inValue)
+            {
+                m_Position = inValue;
+            }
 
-        inline bool IsDynamic() const { return m_MotionType == EMotionType::Dynamic; }
+            inline void SetRotation(const glm::quat &inValue)
+            {
+                m_Rotation = inValue;
+            }
 
-        inline bool IsSleep() const { return m_Sleep; }
+            inline void SetLinearVelocity(const glm::vec3 &inValue)
+            {
+                m_LinearVelocity = inValue;
+            }
 
-    private:
-        std::shared_ptr<CollisionShape> m_Shape;
+            inline void SetAngularVelocity(const glm::vec3 &inValue)
+            {
+                m_AngularVelocity = inValue;
+            }
 
-        glm::vec3                             m_Position{glm::vec3(0.f)};
-        glm::quat                             m_Rotation;
+            inline void SetMass(float inMass)
+            {
+                m_Mass = glm::clamp(inMass, 0.1f, inMass);
+                UpdateMassProperties();
+            }
 
-        bool        m_Sleep{false};
-        float       m_GravityScale{1.0f};
-        EMotionType m_MotionType{EMotionType::Dynamic};
+            inline void AddForce(const glm::vec3& force)
+            {
+                if (!IsDynamic())
+                    return;
+                
+                m_Force += force;
+                m_Sleep = false;
+            }
+            inline void AddTorque(const glm::vec3& torque)
+            {
+                if (!IsDynamic())
+                    return;
+                
+                m_Torque += torque;
+                m_Sleep = false;
+            }
 
-        glm::vec3 m_LinearVelocity{glm::vec3(0.f)};
-        glm::vec3 m_AngularVelocity{glm::vec3(0.f)};
-        glm::vec3 m_Force{glm::vec3(0.f)};
+            inline void AddImpulse(const glm::vec3& impulse)
+            {
+                if (!IsDynamic())
+                    return;
 
-        glm::vec3 m_Torque{glm::vec3(0.f)};
+                m_LinearVelocity += impulse * GetInverseMass();
+            }
 
-        glm::mat3 m_InverseInertia{glm::mat3(1.f)};
+            inline void AddAngularImpulse(const glm::vec3& impulse)
+            {
+                if (!IsDynamic())
+                    return;
+                
+                m_AngularVelocity += GetInverseInertiaWorld() * impulse;
+            }
 
-        float     m_Mass{1.f};
+            inline bool IsStatic() const
+            {
+                return m_MotionType == EMotionType::Static;
+            }
 
-        float m_Friction{0.5f};
+            inline bool IsKinematic() const
+            {
+                return m_MotionType == EMotionType::Kinematic;
+            }
 
-        float m_AngularFactor{1.f};
+            inline bool IsDynamic() const
+            {
+                return m_MotionType == EMotionType::Dynamic;
+            }
 
-        float m_Restitution{0.5f};
+            inline bool IsSleep() const
+            {
+                return m_Sleep;
+            }
 
-        UID m_Id;
+        private:
+            void UpdateMassProperties();
 
-        friend class PhysicsSystem;
+        private:
+            std::shared_ptr<CollisionShape> m_Shape;
 
-	};
-}
-}
+            glm::vec3 m_Position{glm::vec3(0.f)};
+            glm::quat m_Rotation{glm::quat(1.0f, 0.f, 0.f, 0.f)};
+
+            EMotionType m_MotionType{EMotionType::Dynamic};
+
+            glm::vec3 m_LinearVelocity{glm::vec3(0.f)};
+            glm::vec3 m_AngularVelocity{glm::vec3(0.f)};
+
+            glm::vec3 m_Force{glm::vec3(0.f)};
+            glm::vec3 m_Torque{glm::vec3(0.f)};
+
+            glm::mat3 m_InverseInertia{glm::mat3(1.f)};
+
+            float m_Mass{1.f};
+            float m_InverseMass{1.f};
+
+            float m_Friction{0.5f};
+
+            float m_AngularFactor{1.f};
+
+            float m_LinearDamping{0.1f};
+            float m_AngularDamping{0.1f};
+
+            float m_Restitution{0.5f};
+            float m_GravityScale{1.0f};
+            bool  m_Sleep{false};
+
+            UID m_Id;
+
+            friend class PhysicsSystem;
+        };
+    } // namespace HeroPhysics
+} // namespace MamontEngine

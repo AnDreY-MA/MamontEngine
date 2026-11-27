@@ -2,6 +2,7 @@
 #include <cstdarg>
 #include <format>
 #include <concepts>
+#include <mutex>
 
 namespace MamontEngine
 {
@@ -76,6 +77,8 @@ namespace MamontEngine
         ImGuiTextBuffer  m_TextBuffer;
         ImVector<int>    m_LineOffsets;
         ImVector<ELevel> m_Levels;
+
+        std::mutex m_Mutex;
 
         static Log *s_Instance;
 

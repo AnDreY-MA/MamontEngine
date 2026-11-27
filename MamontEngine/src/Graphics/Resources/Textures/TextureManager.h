@@ -21,7 +21,7 @@ namespace MamontEngine
 		uint32_t AddTexture(std::shared_ptr<Texture> &inTexture);
         void     RemoveTexture();
 
-		std::weak_ptr<Texture> GetTexture(uint32_t id)
+		std::weak_ptr<Texture> GetTexture(uint32_t id) const
         {
             return m_Textures[id];
         }
@@ -39,5 +39,6 @@ namespace MamontEngine
 		VkSampler m_DefaultSampler{VK_NULL_HANDLE};
 
 		uint32_t m_WhiteTextureIndex{0};
+
 	};
 }

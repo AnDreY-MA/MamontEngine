@@ -51,7 +51,6 @@ namespace MamontEngine
         void serialize(Archive &ar)
         {
             ar(cereal::make_nvp("ViewTarget", m_IsViewTarget));
-
         }
 	};
 }

@@ -8,7 +8,7 @@ namespace MamontEngine
 {
     namespace HeroPhysics
     {
-    class BoxCollision : public CollisionShape
+    class BoxCollision final : public CollisionShape
 	{
         REFLECT()
     public:

@@ -12,15 +12,17 @@ namespace MamontEngine
     class Camera;
     class Scene;
     class Model;
-    class PickPass;
-    class SkyPass;
+    
     class ImGuiLayer;
     class RenderPipeline;
     class SceneRenderer;
 
+    class MainPass;
     class CascadeShadowPass;
     class PointShadowPass;
     class SpotShadowPass;
+    class PickPass;
+    class SkyPass;
 
     struct RenderStats
     {
@@ -49,7 +51,6 @@ namespace MamontEngine
         void InitImGuiRenderer(const std::shared_ptr<ImGuiLayer>& inLayer);
 
         void InitPipelines();
-        void DestroyPipelines();
 
         void Render();
 
@@ -69,12 +70,8 @@ namespace MamontEngine
 
     private:
         void DrawMain(VkCommandBuffer inCmd);
-        void DrawGeometry(VkCommandBuffer inCmd);
-        //void DrawSkybox(VkCommandBuffer inCmd);
 
         void RenderShadows(VkCommandBuffer inCmd);
-
-        void SetViewportScissor(VkCommandBuffer cmd, const VkExtent2D &inExtent) const;
 
         void UpdateUniformBuffers();
 
@@ -88,8 +85,7 @@ namespace MamontEngine
 
         std::shared_ptr<WindowCore> m_Window;
 
-        std::shared_ptr<RenderPipeline> m_RenderPipeline;
-
+        std::unique_ptr<MainPass>          m_MainPass;
         std::shared_ptr<CascadeShadowPass> m_CascadeShadowPass;
         std::unique_ptr<PointShadowPass> m_PointShadowPass;
         std::shared_ptr<SpotShadowPass>    m_SpotShadowPass;
@@ -100,6 +96,5 @@ namespace MamontEngine
         float      m_RenderScale{1.f};
 
         RenderStats m_Stats;
-
 	};
 }

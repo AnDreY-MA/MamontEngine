@@ -26,7 +26,7 @@ namespace MamontEngine
         VkFormat          ImageFormat;
         VkDeviceMemory    DeviceMemory{VK_NULL_HANDLE};
 
-        void Load(void             *inData,
+        void Load(const void             *inData,
                   const VkExtent3D &inSize,
                   VkFormat          inFormat,
                   VkImageUsageFlags inUsage,

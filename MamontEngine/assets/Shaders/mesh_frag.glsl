@@ -22,7 +22,7 @@ const mat4 biasMat = mat4(
 
 vec3 CalculalteNormal(uint hasNormalMap)
 {
-  if (!bool(hasNormalMap))
+  if (hasNormalMap == 0)
   {
     return normalize(inNormal);
   }
@@ -57,7 +57,7 @@ void main()
     MaterialBuffer matbuffer = MaterialBuffer(PushConstants.materialBuffer + PushConstants.materialIndex);
     const MaterialData materialData = matbuffer.materials;
 
-    const vec3 N = CalculalteNormal(materialData.HasNormalMap);
+    const vec3 N = CalculalteNormal(materialData.NormalTextureIndex);
 
     const vec3 viewDirection = normalize(PushConstants.sceneData.cameraPosition - inPos);
     const vec3 R = reflect(-viewDirection, N);
@@ -71,6 +71,7 @@ void main()
     const float metallic = metallicRoughness.b * materialData.metallicFactor;
     const float roughness = clamp(metallicRoughness.g * materialData.roughnessFactor, 0.089, 1.0);
     const float alphaRoughness = roughness * roughness;
+
 
     const vec3 F0 = mix(vec3(0.04), albedo, metallic);
 
@@ -169,6 +170,11 @@ void main()
     }
 
     //lightColor += prefilteredColor;
+    if (materialData.EmmisiveTextureIndex != 0)
+    {
+        const vec4 emissive = texture(bindlessTextures[nonuniformEXT(materialData.EmmisiveTextureIndex)], inUV);
+        lightColor += emissive.rgb;
+    }
 
     vec3 finalColor = lightColor;
     finalColor = ACESTonemap(finalColor);

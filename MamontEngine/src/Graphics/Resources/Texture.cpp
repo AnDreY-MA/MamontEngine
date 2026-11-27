@@ -22,6 +22,8 @@
 
 namespace MamontEngine
 {
+    DEFINE_LOG_CATEGORY(LogTexture);
+
     Texture::Texture()
     {
         m_Type = EAssetType::Texture;
@@ -32,10 +34,13 @@ namespace MamontEngine
         Destroy();
     }
 
-    void Texture::Load(void *inData, const VkExtent3D &inSize, VkFormat inFormat, VkImageUsageFlags inUsage, const bool inIsMipMapped, VkSampler inSampler)
+    void Texture::Load(const void *inData, const VkExtent3D &inSize, VkFormat inFormat, VkImageUsageFlags inUsage, const bool inIsMipMapped, VkSampler inSampler)
     {
         const size_t    dataSize     = inSize.depth * inSize.width * inSize.height * 4;
         AllocatedBuffer uploadbuffer = CreateStagingBuffer(dataSize);
+
+        
+
 
         memcpy(uploadbuffer.Info.pMappedData, inData, dataSize);
 
@@ -46,16 +51,15 @@ namespace MamontEngine
                 {
                     VkUtil::transition_image(cmd, Image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 
-                    VkBufferImageCopy copyRegion = {};
-                    copyRegion.bufferOffset      = 0;
-                    copyRegion.bufferRowLength   = 0;
-                    copyRegion.bufferImageHeight = 0;
-
-                    copyRegion.imageSubresource.aspectMask     = VK_IMAGE_ASPECT_COLOR_BIT;
-                    copyRegion.imageSubresource.mipLevel       = 0;
-                    copyRegion.imageSubresource.baseArrayLayer = 0;
-                    copyRegion.imageSubresource.layerCount     = 1;
-                    copyRegion.imageExtent                     = inSize;
+                    const VkImageSubresourceLayers subresource{
+                            .aspectMask     = VK_IMAGE_ASPECT_COLOR_BIT,
+                            .mipLevel       = 0,
+                            .baseArrayLayer = 0,
+                            .layerCount     = 1,
+                    };
+                    const VkBufferImageCopy copyRegion{
+                            .bufferOffset = 0, .bufferRowLength = 0, .bufferImageHeight = 0, .imageSubresource = subresource, .imageExtent = inSize
+                    };
 
                     vkCmdCopyBufferToImage(cmd, uploadbuffer.Buffer, Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copyRegion);
 
@@ -76,10 +80,9 @@ namespace MamontEngine
 
     void Texture::Destroy()
     {
-        const auto device = LogicalDevice::GetDevice();
+        const auto& device = LogicalDevice::GetDevice();
         if (device == VK_NULL_HANDLE)
         {
-            std::cerr << "~~~~~Texture::Destroy(): Device Is NULL " << "\n ";
             return;
         }
 
@@ -1247,37 +1250,6 @@ namespace MamontEngine
         }
     }
 
-    static std::vector<VkSampler> LoadSamplers(const std::vector<fastgltf::Sampler> &samplers)
-    {
-        const VkDevice device = LogicalDevice::GetDevice();
-
-        VkSamplerCreateInfo sampl = {.sType     = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
-                                     .pNext     = nullptr,
-                                     .magFilter = VK_FILTER_LINEAR,
-                                     .minFilter = VK_FILTER_LINEAR,
-                                     .minLod    = 0,
-                                     .maxLod    = VK_LOD_CLAMP_NONE};
-        sampl.mipmapMode          = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-
-        std::vector<VkSampler> modelSamplers;
-        const auto             size = samplers.size();
-        modelSamplers.reserve(size != 0 ? size : 1);
-
-        for (const fastgltf::Sampler &sampler : samplers)
-        {
-            sampl.magFilter  = ExtractFilter(sampler.magFilter.value_or(fastgltf::Filter::Nearest));
-            sampl.minFilter  = ExtractFilter(sampler.minFilter.value_or(fastgltf::Filter::Nearest));
-            sampl.mipmapMode = ExtractMipmapMode(sampler.minFilter.value_or(fastgltf::Filter::Nearest));
-
-            VkSampler newSampler;
-            vkCreateSampler(device, &sampl, nullptr, &newSampler);
-
-            modelSamplers.push_back(newSampler);
-        }
-
-        return modelSamplers;
-    }
-
     static VkSampler LoadSampler(const fastgltf::Sampler inSamplerData)
     {
         const VkFilter            magFilter  = ExtractFilter(inSamplerData.magFilter.value_or(fastgltf::Filter::Nearest));
@@ -1331,6 +1303,8 @@ namespace MamontEngine
                                                  sampler);
                                 stbi_image_free(data);
                             }
+
+                            ME_LOG(LogTexture, Info, "uri file: {}", uri.path().data());
                         },
                         [&](const fastgltf::sources::Vector &vector)
                         {
@@ -1350,6 +1324,8 @@ namespace MamontEngine
                                                  sampler);
                                 stbi_image_free(data);
                             }
+
+                            ME_LOG(LogTexture, Info, "vector size: {}", vector.bytes.size());
                         },
                         [&](const fastgltf::sources::BufferView &view)
                         {
@@ -1374,15 +1350,17 @@ namespace MamontEngine
                                                                  const VkExtent3D imagesize{.width  = static_cast<uint32_t>(width),
                                                                                             .height = static_cast<uint32_t>(height),
                                                                                             .depth  = 1};
-
                                                                  newTexture->Load(data,
                                                                                   imagesize,
                                                                                   VK_FORMAT_R8G8B8A8_UNORM,
                                                                                   VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                                                                                   false,
                                                                                   sampler);
+
                                                                  stbi_image_free(data);
+
                                                              }
+                                                             ME_LOG(LogTexture, Info, "BufferView, array size: {}", array.bytes.size());
                                                          }},
                                        buffer.data);
                         },

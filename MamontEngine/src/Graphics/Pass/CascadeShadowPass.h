@@ -7,7 +7,7 @@ namespace MamontEngine
 {
     class Camera;
 
-	class CascadeShadowPass : public RenderPass
+	class CascadeShadowPass final : public RenderPass
 	{
     public:
         CascadeShadowPass(VkFormat inCascadeDepthFormat, VkImage inCascadeImage);

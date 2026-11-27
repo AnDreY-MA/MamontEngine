@@ -2,7 +2,6 @@
 
 #include "Math/AABB.h"
 #include "Math/Plane.h"
-#include "ECS/Components/Component.h"
 
 namespace MamontEngine
 {
@@ -17,7 +16,7 @@ namespace MamontEngine
 
         struct ReferencePolygon
         {
-            glm::vec3 Faces[8];
+            glm::vec3 Faces[6];
             Plane     AdjacentPlanes[8];
 
             glm::vec3 Normal;
@@ -32,7 +31,7 @@ namespace MamontEngine
             glm::vec3 PosB{glm::vec3(0.f)};
         };
 
-        class CollisionShape : public Component
+        class CollisionShape
         {
            // REFLECT();
         public:

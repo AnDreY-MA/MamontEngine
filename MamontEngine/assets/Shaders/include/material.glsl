@@ -13,8 +13,8 @@ struct MaterialData
 
 	uint BaseColorTextureIndex;
 	uint MetalRoughTextureIndex;
-	uint HasNormalMap;
-	uint HasEmmisive;
+	uint NormalTextureIndex;
+	uint EmmisiveTextureIndex;
 	uint HasOcclusion;
 };
 
@@ -23,9 +23,3 @@ layout(buffer_reference, std430) readonly buffer MaterialBuffer{
 };
 
 layout(set = 1, binding = 10) uniform sampler2D bindlessTextures[];
-//0 - color
-//1 - metalroughness
-//2 - normal
-//3 - emmisive
-//4 - occlusion
-

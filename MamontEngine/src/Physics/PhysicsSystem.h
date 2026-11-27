@@ -31,18 +31,17 @@ namespace MamontEngine
 
         inline bool IsPaused() const { return m_IsPaused; }
 
-        inline void SetPause(bool inValue) { m_IsPaused = inValue; }
+       void SetPause(bool inValue);
 
         Rigidbody *CreateBody();
 
         void DestroyBody(Rigidbody *body);
 
     private:
-        void UpdateRigidbodies();
+        void UpdateRigidbodies(float inDeltaTime);
 
-        void UpdateRigidbody(Rigidbody *body, const float deltaTime);
-        void IntegrateForce(Rigidbody *body, const float deltaTime);
         void IntegrateVelocity(Rigidbody *body, const float deltaTime);
+        void IntegratePosition(Rigidbody *body, const float deltaTime);
 
         void Narrowphase(std::span<CollisionPair> inPair);
 

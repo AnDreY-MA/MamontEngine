@@ -101,8 +101,6 @@ namespace MamontEngine
     {
         PROFILE_SETTHREADNAME("Main Thread");
 
-        MaterialManager::Get()->SetupDefaults();
-
         while (!m_Window->IsRequestQuit())
         {
             const auto deltaTime = ImGui::GetIO().DeltaTime;
@@ -206,7 +204,7 @@ namespace MamontEngine
 
     void MEngine::ReloadShaders()
     {
-        m_ContextDevice->GetCurrentFrame().Deleteions.PushFunction([&]() {
+        m_ContextDevice->GetCurrentFrame().FrameQueue.PushFunction([&]() {
                     m_Renderer->InitPipelines();
             });
     }

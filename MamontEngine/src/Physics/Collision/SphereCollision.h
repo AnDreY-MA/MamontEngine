@@ -1,7 +1,6 @@
 #pragma once
 
 #include "Physics/Collision/CollisionShape.h"
-#include "Utils/MetaReflection.h"
 #include <cereal/cereal.hpp>
 
 namespace MamontEngine
@@ -10,7 +9,6 @@ namespace MamontEngine
     {
         class SphereCollision : public CollisionShape
         {
-            REFLECT()
         public:
             explicit SphereCollision() : CollisionShape(EShapeType::Sphere)
             {

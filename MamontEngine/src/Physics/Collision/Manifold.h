@@ -27,6 +27,22 @@ namespace MamontEngine
             {
                 m_Body1 = body1;
                 m_Body2 = body2;
+                m_ContactCount = 0;
+            }
+
+            bool AddContact(const ContactPoint& contact)
+            {
+                if (m_ContactCount >= MAX_CONTACT_POINTS)
+                    return false;
+
+                m_Contacts[m_ContactCount++] = contact;
+
+                return true;
+            }
+
+            std::span<const ContactPoint> GetContacts() const
+            {
+                return {m_Contacts.data(), m_ContactCount};
             }
 
         private:

@@ -144,18 +144,11 @@ namespace MamontEngine
                                 const DrawContext                          &inDrawContext,
                                 const glm::mat4                            &viewproj)
     {
-        PROFILE_ZONE("PointLightPass::Render");
-
-        VkCommandBufferInheritanceRenderingInfo inheritanceDynamicInfo{};
-        inheritanceDynamicInfo.sType                 = VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_RENDERING_INFO;
-        inheritanceDynamicInfo.colorAttachmentCount  = 0;
-        inheritanceDynamicInfo.depthAttachmentFormat = VK_FORMAT_D32_SFLOAT;
-        inheritanceDynamicInfo.viewMask              = 0;
-        inheritanceDynamicInfo.rasterizationSamples  = VK_SAMPLE_COUNT_1_BIT;
+        PROFILE_FUNCTION();
 
         const VkCommandBufferInheritanceInfo inheritanceInfo = {
                 .sType       = VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_INFO,
-                .pNext       = &inheritanceDynamicInfo,
+                .pNext       = nullptr,
                 .renderPass  = VK_NULL_HANDLE,
                 .subpass     = 0,
                 .framebuffer = VK_NULL_HANDLE,
@@ -194,7 +187,6 @@ namespace MamontEngine
         };
 
         const auto &contextDevice = MEngine::Get().GetContextDevice();
-        vkCmdSetDepthBias(cmd, 1.25f, 0.f, 1.75f);
         const VkViewport viewport = {.x        = 0.0f,
                                      .y        = 0.0f,
                                      .width    = static_cast<float>(extent.width),
@@ -206,6 +198,7 @@ namespace MamontEngine
 
         vkCmdSetViewport(cmd, 0, 1, &viewport);
         vkCmdSetScissor(cmd, 0, 1, &scissor);
+        vkCmdSetDepthBias(cmd, 1.25f, 0.f, 1.75f);
 
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_Pipeline->Pipeline);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_Pipeline->Layout, 0, 1, &globalDescriptor.first, 0, nullptr);

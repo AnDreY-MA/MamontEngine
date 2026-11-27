@@ -40,12 +40,12 @@ namespace MamontEngine
 
     private:
         friend class cereal::access;
-        
+
 	};
 
     template <typename Archive>
     void serialize(Archive &ar, RigidbodyComponent &component)
     {
-
+        //ar(cereal::make_nvp("Rigidbody", component.Rigidbody));
     }
 }

@@ -29,7 +29,7 @@ namespace MamontEngine
             MaterialFlags_HasMetalRoughTexture = 1u << 0,
             MaterialFlags_HasNormalTexture = 1u << 1,
             MaterialFlags_HasEmissiveTexture = 1u << 2,
-            MaterialFlags_HasOcclusionTexture = 1u << 4
+            MaterialFlags_HasOcclusionTexture = 1u << 3
         };
 
         struct MaterialConstants

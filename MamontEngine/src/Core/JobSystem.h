@@ -17,11 +17,28 @@ namespace MamontEngine
         };
 
         using JobTask = std::function<void(const JobDispatchArgs &)>;
-        struct Context
+
+        struct Context final : public NonMovable
         {
             std::atomic<uint32_t> Counter{0};
             std::mutex            Mutex;
             std::condition_variable Cv;
+
+            enum class EState : uint8_t
+            {
+                Idle = 0, Active, Wait
+            };
+
+            inline EState GetState() const
+            {
+                return m_State;
+            }
+
+        private:
+            EState m_State = EState::Idle;
+
+            friend class State;
+            friend void Wait(Context&);
         };
 
         void Init();

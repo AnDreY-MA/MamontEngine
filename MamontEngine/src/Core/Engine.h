@@ -112,7 +112,7 @@ namespace MamontEngine
 
         std::unique_ptr<VkContextDevice> m_ContextDevice;
 
-        DeletionQueue m_MainDeletionQueue;
+        FuncFrameQueue m_MainDeletionQueue;
 
         std::shared_ptr<Scene> m_Scene;
 

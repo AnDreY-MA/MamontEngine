@@ -351,7 +351,7 @@ namespace MamontEngine
             VK_CHECK(vkWaitSemaphores(device, &waitInfo, UINT64_MAX));
         }
 
-        currentFrame.Deleteions.Flush();
+        currentFrame.FrameQueue.Flush();
 
         {
             PROFILE_ZONE("vkResetCommandPool");
@@ -373,7 +373,7 @@ namespace MamontEngine
     {
         PROFILE_FUNCTION();
 
-        auto      &currentFrame        = GetCurrentFrame();
+        const auto      &currentFrame        = GetCurrentFrame();
         const auto swapchainImageIndex = Swapchain.GetCurrentImageIndex();
 
         const uint64_t signalValue = ++TimelineSemaphoreValue; 
@@ -395,7 +395,7 @@ namespace MamontEngine
         signalPresent.value     = 0;
         signalPresent.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
 
-        std::array<VkSemaphoreSubmitInfo, 2> signals = {signalTimeline, signalPresent};
+        const std::array<VkSemaphoreSubmitInfo, 2> signals = {signalTimeline, signalPresent};
 
         VkSubmitInfo2 submit{.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2};
         submit.waitSemaphoreInfoCount   = 1;
@@ -423,7 +423,7 @@ namespace MamontEngine
     {
         for (auto &frame : m_Frames)
         {
-            frame.Deleteions.Flush();
+            frame.FrameQueue.Flush();
         }
 
         DestroyCommands();

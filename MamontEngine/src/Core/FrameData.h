@@ -7,7 +7,7 @@
 
 namespace MamontEngine
 {
-    struct DeletionQueue
+    struct FuncFrameQueue
     {
     public:
         void PushFunction(std::function<void()> &&inFunction)
@@ -45,7 +45,7 @@ namespace MamontEngine
         VkCommandBuffer BackgroundBuffer{VK_NULL_HANDLE};
         VkCommandBuffer ShadowCommandBuffer{VK_NULL_HANDLE};
 
-        DeletionQueue               Deleteions;
+        FuncFrameQueue               FrameQueue;
         DescriptorAllocatorGrowable FrameDescriptors;
         VkDescriptorSet             GlobalDescriptor{VK_NULL_HANDLE};
         VkDescriptorSet             ViewportDescriptor{VK_NULL_HANDLE};

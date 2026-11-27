@@ -6,7 +6,7 @@
 namespace MamontEngine
 {
     struct VkContextDevice;
-    struct DeletionQueue;
+    struct FuncFrameQueue;
     class ImGuiLayer;
 
     class ImGuiRenderer final

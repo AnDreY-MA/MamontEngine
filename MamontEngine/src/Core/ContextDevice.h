@@ -3,8 +3,6 @@
 #include "Graphics/Resources/Texture.h"
 
 #include "Graphics/RenderData.h"
-#include "Graphics/Vulkan/Pipelines/RenderPipeline.h"
-
 #include "Core/FrameData.h"
 #include "Graphics/Devices/PhysicalDevice.h"
 #include "Graphics/Resources/Models/Mesh.h"
@@ -100,7 +98,7 @@ namespace MamontEngine
         VkDescriptorSetLayout BindlessDescriptorLayout{VK_NULL_HANDLE};
         VkDescriptorSet  BindlessDescritporSet{VK_NULL_HANDLE};
 
-        DeletionQueue Deletions;
+        FuncFrameQueue Deletions;
 
         void            InitDescriptors();
 

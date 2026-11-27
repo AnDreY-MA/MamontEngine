@@ -37,6 +37,7 @@
 #include "ECS/Components/ScriptComponent.h"
 #include "ECS/Components/AudioComponent.h"
 #include "ECS/Components/AudioListenerComponent.h"
+#include "ECS/Components/BoxCollisionComponent.h"
 
 #include "Audio/AudioSystem.h"
 #include "Audio/Sound.h"
@@ -76,11 +77,10 @@ FINISH_REFLECT()
             .get<PointLightComponent>(serializer)     \
             .get<SpotLightComponent>(serializer)                                   \
             .get<RigidbodyComponent>(serializer)                                                                                                               \
-            .get<HeroPhysics::BoxCollision>(serializer)                                                                                                        \
-            .get<HeroPhysics::SphereCollision>(serializer) \
             .get<ScriptComponent>(serializer) \
             .get<CameraComponent>(serializer) \
-            .get<AudioListenerComponent>(serializer)
+            .get<AudioListenerComponent>(serializer) \
+            .get<BoxCollisionComponent>(serializer)
 
 
 namespace MamontEngine
@@ -144,6 +144,7 @@ namespace MamontEngine
         entt::meta_factory<Model>{}.type(hs{"Model"}, "Model").base<Asset>();
         entt::meta_factory<Sound>{}.type(hs{"Sound"}, "Sound").base<Asset>();
         entt::meta_factory<Script>{}.type(hs{"Script"}, "Script").base<Asset>();
+        //entt::meta_factory<HeroPhysics::BoxCollision>{}.type(hs{"BoxCollision"}, "BoxCollision").base<HeroPhysics::CollisionShape>();
         entt::meta_factory<Transform>{}.type(hs{"Transform"}, "Transform");
 
         m_Registry.on_destroy<Hierarchy>().connect<&Scene::OnEntityDestroyed>(*this);
@@ -223,21 +224,6 @@ namespace MamontEngine
     {
         PROFILE_FUNCTION();
 
-/*        auto view = m_Registry.view<MeshComponent, TransformComponent>();
-        for (auto [entity, meshComponent, transform] : view.each())
-        {
-            if (transform.IsDirty())
-            {
-                //Log::Info("MeshComp: transform.IsDirty(): {}", transform.IsDirty());
-            }
-
-            if (meshComponent.Mesh->IsDirty || transform.IsDirty() || ImGuizmo::IsUsing())
-            {
-                meshComponent.Mesh->UpdateTransform(transform.Matrix());
-                meshComponent.Mesh->IsDirty = false;
-            }
-        }*/
-
         if (!m_IsPaused)
         {
             auto rigidbodyGroup    = m_Registry.group<RigidbodyComponent>(entt::get<TransformComponent>);
@@ -281,7 +267,6 @@ namespace MamontEngine
     void Scene::StartScene()
     {
         auto viewRigidbodies = m_Registry.view<TransformComponent, RigidbodyComponent>();
-        auto lightType       = entt::resolve<LightComponent>();
         
         for (auto&& [entity, transform, rigidbody] : viewRigidbodies.each())
         {
@@ -290,26 +275,16 @@ namespace MamontEngine
 
             const glm::vec3 position = rigidbody.Rigidbody->GetPosition();
 
-            if (auto collision = m_Registry.try_get<HeroPhysics::BoxCollision>(entity); collision)
+            if (auto collision = m_Registry.try_get<BoxCollisionComponent>(entity); collision)
             {
-                auto collisionPtr = std::make_shared<HeroPhysics::BoxCollision>(*collision);
-                rigidbody.Rigidbody->SetCollisionShape(std::move(collisionPtr));
+                rigidbody.Rigidbody->SetCollisionShape(collision->Box);
             }
             if (auto collision = m_Registry.try_get<HeroPhysics::SphereCollision>(entity); collision)
             {
                 auto collisionPtr = std::make_shared<HeroPhysics::SphereCollision>(*collision);
                 rigidbody.Rigidbody->SetCollisionShape(std::move(collisionPtr));
             }
-            if (auto *storage = m_Registry.storage(lightType.info().hash()))
-            {
-                Log::Info("Success0");
 
-                if (storage->contains(entity))
-                {
-                    Log::Info("Success");
-                    void *componentPtr = storage->value(entity);
-                }
-            }
         }
 
         const auto scriptView = m_Registry.view<ScriptComponent>();

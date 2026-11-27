@@ -33,6 +33,7 @@ namespace MamontEngine
 
     void Log::AddMessage(const ELevel inLevel, const std::string &inMessage)
     {
+        std::lock_guard lock(m_Mutex);
         const int         old_size    = m_TextBuffer.size();
         std::string withNewline = inMessage + '\n';
         m_TextBuffer.append(withNewline.c_str());

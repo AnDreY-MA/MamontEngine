@@ -9,7 +9,7 @@ namespace
 
     double GetElapsed(TimeStamp start, double timeResolution = 1.0)
     {
-        return Duration(start, std::chrono::high_resolution_clock::now(), timeResolution);
+        return Duration(start, std::chrono::steady_clock::now(), timeResolution);
     }
 }
 
@@ -17,7 +17,7 @@ namespace MamontEngine
 {
     TimeStep::TimeStep()
     {
-        m_Start = std::chrono::high_resolution_clock::now();
+        m_Start = std::chrono::steady_clock::now();
     }
 
     TimeStep::~TimeStep()

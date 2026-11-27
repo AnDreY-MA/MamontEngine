@@ -17,13 +17,13 @@
 #include <execution>
 #include "Core/Log.h"
 #include "Graphics/Devices/LogicalDevice.h"
+#include "Graphics/Pass/MainPass.h"
 #include "Graphics/Pass/CascadeShadowPass.h"
 #include "Graphics/Pass/PointShadowPass.h"
 #include "Graphics/Pass/SpotShadowPass.h"
 #include "Graphics/Pass/PickPass.h"
 #include "Graphics/Pass/SkyPass.h"
 #include "Graphics/DebugRenderer.h"
-#include "Graphics/Vulkan/Pipelines/RenderPipeline.h"
 #include "ECS/SceneRenderer.h"
 // #define VMA_IMPLEMENTATION
 #include <vk_mem_alloc.h>
@@ -41,6 +41,8 @@ namespace MamontEngine
 
         const std::array<VkDescriptorSetLayout, 2> layouts = {m_DeviceContext.GPUSceneDataDescriptorLayout, m_DeviceContext.RenderDescriptorLayout};
 
+        m_MainPass = std::make_unique<MainPass>();
+
         m_CascadeShadowPass = std::make_shared<CascadeShadowPass>(m_DeviceContext.CascadeDepthImage.ImageFormat, m_DeviceContext.CascadeDepthImage.Image);
 
         m_PointShadowPass = std::make_unique<PointShadowPass>(m_DeviceContext.PointLightShadowMaps);
@@ -56,7 +58,6 @@ namespace MamontEngine
     {
         m_SceneRenderer.reset();
         m_SkyPass.reset();
-        DestroyPipelines();
         DebugRenderer::Destroy();
     }
 
@@ -77,22 +78,16 @@ namespace MamontEngine
 
         TimeStep timer{};
 
-        const std::pair<VkFormat, VkFormat> inImageFormats{m_DeviceContext.DrawImage.ImageFormat, m_DeviceContext.DepthImage.ImageFormat};
+        const std::pair<VkFormat, VkFormat> imageFormats{m_DeviceContext.DrawImage.ImageFormat, m_DeviceContext.DepthImage.ImageFormat};
 
         const std::array<VkDescriptorSetLayout, 2> layouts{m_DeviceContext.GPUSceneDataDescriptorLayout, m_DeviceContext.BindlessDescriptorLayout};
         const std::array<VkDescriptorSetLayout, 1> skyLayouts{m_DeviceContext.GPUSceneDataDescriptorLayout};
 
         JobSystem::Context ctxPipelines;
 
-        if (m_RenderPipeline)
-        {
-            m_RenderPipeline.reset();
-        }
-
-        JobSystem::Execute(ctxPipelines, [&](auto& args) {
-                               m_RenderPipeline = std::make_shared<RenderPipeline>(device, layouts, inImageFormats);
+        JobSystem::Execute(ctxPipelines, [&](auto& args) { m_MainPass->CreatePipeline(layouts, imageFormats);
             });
-        JobSystem::Execute(ctxPipelines, [&](auto &args) { m_SkyPass->CreatePipeline(skyLayouts, inImageFormats); });
+        JobSystem::Execute(ctxPipelines, [&](auto &args) { m_SkyPass->CreatePipeline(skyLayouts, imageFormats); });
         JobSystem::Execute(ctxPipelines, [&](auto &args) { m_CascadeShadowPass->CreatePipeline(layouts, m_DeviceContext.CascadeDepthImage.ImageFormat); });
         JobSystem::Execute(ctxPipelines, [&](auto &args) { m_PointShadowPass->CreatePipeline(layouts, m_DeviceContext.CascadeDepthImage.ImageFormat); });
         JobSystem::Execute(ctxPipelines, [&](auto &args) { m_SpotShadowPass->CreatePipeline(layouts, m_DeviceContext.CascadeDepthImage.ImageFormat); });
@@ -117,9 +112,9 @@ namespace MamontEngine
 
         const auto &currentFrame = m_DeviceContext.GetCurrentFrame();
 
-        const VkExtent2D& swapchainExtent = m_DeviceContext.Swapchain.GetExtent();
-        m_DrawExtent                     = swapchainExtent;
-        const uint32_t swapchainImageIndex    = m_DeviceContext.Swapchain.GetCurrentImageIndex();
+        const VkExtent2D &swapchainExtent  = m_DeviceContext.Swapchain.GetExtent();
+        m_DrawExtent                       = swapchainExtent;
+        const uint32_t swapchainImageIndex = m_DeviceContext.Swapchain.GetCurrentImageIndex();
 
         VkCommandBuffer cmd = currentFrame.MainCommandBuffer;
         UpdateUniformBuffers();
@@ -130,11 +125,12 @@ namespace MamontEngine
         VK_CHECK(vkBeginCommandBuffer(cmd, &cmdBeginInfo));
 
         VkUtil::PipelineBarrier(cmd, m_DeviceContext.DrawImage.Image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-        VkUtil::PipelineBarrier(
+        VkUtil::transition_image(
                 cmd, m_DeviceContext.DepthImage.Image, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
 
-        
-        if (const auto &lightData = m_SceneRenderer->GetLightData(); 
+        m_SkyPass->Render(cmd, currentFrame.GlobalDescriptor, m_DeviceContext.DrawImage, m_DeviceContext.DepthImage);
+
+        if (const auto &lightData = m_SceneRenderer->GetLightData();
             lightData.HasDirectionLight || lightData.PointLightingCount > 0 || lightData.SpotLightCount > 0)
         {
             VkCommandBuffer shadowCommandBuffer = currentFrame.ShadowCommandBuffer;
@@ -146,13 +142,13 @@ namespace MamontEngine
         DrawMain(cmd);
 
         VkUtil::PipelineBarrier(cmd, m_DeviceContext.DrawImage.Image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-        VkUtil::PipelineBarrier(
+        VkUtil::transition_image(
                 cmd, m_DeviceContext.DepthImage.Image, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
 
         VkImage currentSwapchainImage = m_DeviceContext.Swapchain.GetImageAt(swapchainImageIndex);
         VkUtil::PipelineBarrier(cmd, currentSwapchainImage, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 
-        //VkUtil::copy_image_to_image(cmd, m_DeviceContext.DrawImage.Image, currentSwapchainImage, m_DrawExtent, m_DeviceContext.Swapchain.GetExtent());
+        // VkUtil::copy_image_to_image(cmd, m_DeviceContext.DrawImage.Image, currentSwapchainImage, m_DrawExtent, m_DeviceContext.Swapchain.GetExtent());
 
         VkUtil::PipelineBarrier(cmd, m_DeviceContext.DrawImage.Image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
@@ -180,64 +176,22 @@ namespace MamontEngine
 
     void Renderer::DrawMain(VkCommandBuffer inCmd)
     {
-        PROFILE_VK_ZONE(m_DeviceContext.GetCurrentFrame().TracyContext, inCmd, "Draw Main");
+        const auto &currentFrame = m_DeviceContext.GetCurrentFrame();
 
-        const auto start = std::chrono::high_resolution_clock::now();
+        PROFILE_VK_ZONE(currentFrame.TracyContext, inCmd, "Draw Main");
 
-        DrawGeometry(inCmd);
+        const auto start = std::chrono::steady_clock::now();
 
-        const auto end     = std::chrono::high_resolution_clock::now();
+        const std::pair<VkDescriptorSet, VkDescriptorSet> descriptors{currentFrame.GlobalDescriptor, m_DeviceContext.BindlessDescritporSet};
+        const std::pair<const Texture &, const Texture &> images{m_DeviceContext.DrawImage, m_DeviceContext.DepthImage};
+
+        m_MainPass->Render(inCmd, descriptors, images, m_SceneRenderer->GetDrawContext(), m_SceneRenderer->GetCamera()->GetFrustum());
+
+        const auto end     = std::chrono::steady_clock::now();
         const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
 
         m_Stats.MeshDrawTime = elapsed.count() / 1000.f;
-    }
-
-    void Renderer::DrawGeometry(VkCommandBuffer inCmd)
-    {
-        const auto &currentFrame = m_DeviceContext.GetCurrentFrame();
-        PROFILE_VK_ZONE(currentFrame.TracyContext, inCmd, "Draw Geometry");
-
-        m_SkyPass->Render(inCmd, currentFrame.GlobalDescriptor, m_DeviceContext.DrawImage, m_DeviceContext.DepthImage);
-
-        const VkExtent2D &extent = m_Window->GetExtent();
-
-        constexpr VkClearValue                    clearColor      = {.color = {0.0f, 0.0f, 0.0f, 0.0f}};
-        constexpr VkClearValue           clearDepth      = {.depthStencil = {1.0f, 0}};
-        const VkRenderingAttachmentInfo colorAttachment = vkinit::attachment_info(m_DeviceContext.DrawImage.ImageView, nullptr);
-        const VkRenderingAttachmentInfo       depthAttachment = vkinit::depth_attachment_info(m_DeviceContext.DepthImage.ImageView, VK_ATTACHMENT_LOAD_OP_CLEAR, 1.f);
-
-        const VkRenderingInfo renderInfo = vkinit::rendering_info(extent, &colorAttachment, &depthAttachment);
-
-        vkCmdBeginRendering(inCmd, &renderInfo);
-
-        SetViewportScissor(inCmd, m_DrawExtent);
-        vkCmdSetDepthBias(inCmd, 0, 0, 0);
-
-        const std::pair<VkDescriptorSet, VkDescriptorSet> descriptors{currentFrame.GlobalDescriptor, m_DeviceContext.BindlessDescritporSet};
-
-        m_SceneRenderer->Render(inCmd, descriptors, m_RenderPipeline.get());
-
-        vkCmdEndRendering(inCmd);
-
-        m_Stats.DrawObjectCount = m_SceneRenderer->GetDrawObjectCount();
-
-        /*stats.DrawCallCount = 0;
-        stats.TriangleCount = 0;*/
-    }
-
-    void Renderer::SetViewportScissor(VkCommandBuffer cmd, const VkExtent2D &inExtent) const
-    {
-        const VkViewport viewport = {.x        = 0.0f,
-                                     .y        = 0.0f,
-                                     .width    = static_cast<float>(inExtent.width),
-                                     .height   = static_cast<float>(inExtent.height),
-                                     .minDepth = 0.0f,
-                                     .maxDepth = 1.0f};
-
-        const VkRect2D scissor = {.offset = {0, 0}, .extent = inExtent};
-
-        vkCmdSetViewport(cmd, 0, 1, &viewport);
-        vkCmdSetScissor(cmd, 0, 1, &scissor);
+        m_Stats.DrawObjectCount = m_MainPass->GetDrawCount();
     }
 
     void Renderer::RenderShadows(VkCommandBuffer inCmd)
@@ -332,10 +286,5 @@ namespace MamontEngine
         //m_SpotShadowPass->UpdateLights(m_SceneRenderer->GetLightData());
 
     }
-
-    void Renderer::DestroyPipelines()
-    {
-        m_RenderPipeline.reset();
-    }   
 
 } // namespace MamontEngine

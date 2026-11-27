@@ -8,11 +8,21 @@ namespace MamontEngine
 	{
         struct CollisionPair;
 
+		enum class ECollisionFeature : uint8_t
+		{
+			FaceA, FaceB, EdgeEdge
+		};
+
 		struct CollisionData
 		{
-            float Penetration{0};
+            float Penetration{FLT_MAX};
             glm::vec3 Normal{glm::vec3(0.f)};
             glm::vec3 Point{glm::vec3(0.f)};
+
+			ECollisionFeature Feature{ECollisionFeature::FaceA};
+
+			uint8_t AxisIndexA{0};
+			uint8_t AxisIndexB{0};
 		};
 
 		//bool CheckCollision(const CollisionPair *inPair, std::vector<ContactManifold> &outResults);

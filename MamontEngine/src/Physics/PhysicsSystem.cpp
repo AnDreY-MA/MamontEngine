@@ -11,6 +11,10 @@
 #include "Math/Transform.h"
 #include "Utils/Reflection.h"
 
+#include "Graphics/DebugRenderer.h"
+
+#include <glm/gtx/string_cast.hpp>
+
 namespace
 {
     glm::quat QuatMulVec3(const glm::quat &quat, const glm::vec3 vector)
@@ -26,26 +30,17 @@ namespace
         return result;
     }
 
-    glm::mat4 ToMatrix4(const glm::vec3& inPosition, const glm::quat& inRotation)
-    {
-        glm::mat4 matrix{glm::mat4(1.0f)};
-
-        matrix = glm::translate(matrix, inPosition);
-        matrix = glm::rotate(matrix, glm::radians(inRotation.x), MamontEngine::RIGHT_VECTOR);
-        matrix = glm::rotate(matrix, glm::radians(inRotation.y), MamontEngine::UP_VECTOR);
-        matrix = glm::rotate(matrix, glm::radians(inRotation.z), MamontEngine::FORWARD_VECTOR);
-        //matrix = glm::scale(matrix, Scale);
-
-        return matrix;
-    }
-
     static constexpr float M_EPSILON = 0.000001f;
 } // namespace
 
 namespace MamontEngine
 {
+    DEFINE_LOG_CATEGORY(LogPhysicsSystem);
+
     namespace HeroPhysics
     {
+        constexpr uint32_t MAX_SUBSTEPS = 5;
+
         PhysicsSystem::PhysicsSystem(const PhysicsSettings &settings) 
             : m_Gravity(settings.Gravity), m_MaxBodiesCount(settings.MaxBodyCount)
         {
@@ -70,14 +65,14 @@ namespace MamontEngine
         void PhysicsSystem::Update(const float inDeltaTime)
         {
             PROFILE_FUNCTION();
+            //DebugRenderer::DrawPoint(glm::vec3(1.f), 1.1f);
+
 
             if (m_IsPaused) return;
 
             m_AccumulateTime += inDeltaTime;
-            for (uint32_t i = 0; (m_AccumulateTime + M_EPSILON >= s_UpdateTimestep) && i < 5; ++i)
+            for (uint32_t step = 0; (m_AccumulateTime + M_EPSILON >= s_UpdateTimestep) && step < MAX_SUBSTEPS; ++step)
             {
-                m_AccumulateTime -= s_UpdateTimestep;
-
                 std::vector<CollisionPair> pairs;
                 //pairs.reserve(m_RigidbodyCount);
 
@@ -85,131 +80,90 @@ namespace MamontEngine
 
                 Narrowphase(pairs);
 
-                //Log::Info("[PhysicsSystem] Collision pairs: {}", pairs.size());
+                UpdateRigidbodies(s_UpdateTimestep);
 
-                UpdateRigidbodies();
+                m_AccumulateTime -= s_UpdateTimestep;
+            }
 
+            for (uint32_t bodyIndex = 0; bodyIndex < m_RigidbodyCount; bodyIndex++)
+            {
+                auto &body = m_Rigidbodies[bodyIndex];
+                if (!body)
+                    continue;
+
+                body->m_Force  = glm::vec3(0.f);
+                body->m_Torque = glm::vec3(0.f);
             }
 
             if (m_AccumulateTime + M_EPSILON >= s_UpdateTimestep)
             {
                 m_AccumulateTime = std::fmod(m_AccumulateTime, s_UpdateTimestep);
             }
+        }
 
-            /*   while (m_AccumulateTime >= s_UpdateTimestep)
+        void PhysicsSystem::UpdateRigidbodies(float inDeltaTime)
+        {
+            PROFILE_FUNCTION();
+
+            for (uint32_t bodyIndex = 0; bodyIndex < m_RigidbodyCount; bodyIndex++)
             {
-                std::vector<CollisionPair> pairs;
-                pairs.reserve(m_RigidbodyCount);
+                auto &body = m_Rigidbodies[bodyIndex];
+                if (!body)
+                    continue;
+                if (!body->IsStatic())
+                {
+                    IntegrateVelocity(body, inDeltaTime);
+                }
+            }
 
-                m_Broadphase->FindCollisionPairs(m_Rigidbodies, pairs, m_RigidbodyCount);
+            for (uint32_t bodyIndex = 0; bodyIndex < m_RigidbodyCount; bodyIndex++)
+            {
+                auto &body = m_Rigidbodies[bodyIndex];
+                if (!body)
+                    continue;
 
-                UpdateRigidbodies();
-                m_AccumulateTime -= s_UpdateTimestep;
-            }            */
+                if (!body->IsStatic())
+                {
+                    IntegratePosition(body, inDeltaTime);
+                }
+            }
+
             
         }
 
-        void PhysicsSystem::UpdateRigidbodies()
+        void PhysicsSystem::IntegrateVelocity(Rigidbody *body, const float deltaTime)
         {
-            PROFILE_FUNCTION();
+            const glm::vec3 acceleration{m_Gravity * body->m_GravityScale + body->m_Force * body->GetInverseMass()};
+            body->m_LinearVelocity += acceleration * deltaTime;
 
-            const float deltaTime = s_UpdateTimestep;
+            const glm::mat3 inverseInertia = body->GetInverseInertiaWorld();
 
-            for (uint32_t bodyIndex = 0; bodyIndex < m_RigidbodyCount; bodyIndex++)
-            {
-                auto &body = m_Rigidbodies[bodyIndex];
-                UpdateRigidbody(body, deltaTime);
-            }
+            const glm::vec3 angularAcceleration = inverseInertia * body->m_Torque;
+            body->m_AngularVelocity += angularAcceleration * deltaTime;
 
-             /*for (uint32_t bodyIndex = 0; bodyIndex < m_RigidbodyCount; bodyIndex++)
-            {
-                auto &body = m_Rigidbodies[bodyIndex];
-                if (!body->IsStatic())
-                {
-                    body->m_Force += m_Gravity * body->m_Mass;
-                    
-                }
-                Log::Info("Focrce");
-            }
-
-            for (uint32_t bodyIndex = 0; bodyIndex < m_RigidbodyCount; bodyIndex++)
-            {
-                auto &body = m_Rigidbodies[bodyIndex];
-                if (!body->IsStatic())
-                {
-                    IntegrateForce(body, deltaTime);
-                }
-            }
-
-            for (uint32_t bodyIndex = 0; bodyIndex < m_RigidbodyCount; bodyIndex++)
-            {
-                auto &body = m_Rigidbodies[bodyIndex];
-                if (!body->IsStatic())
-                {
-                    IntegrateVelocity(body, deltaTime);
-                }
-            }
-
-            for (uint32_t bodyIndex = 0; bodyIndex < m_RigidbodyCount; bodyIndex++)
-            {
-                auto &body = m_Rigidbodies[bodyIndex];
-                body->m_Force = glm::vec3(0.f);
-                body->m_Torque = glm::vec3(0.f);
-            }*/
-        }
-
-        void PhysicsSystem::UpdateRigidbody(Rigidbody *body, const float deltaTime)
-        {
-            PROFILE_FUNCTION();
-
-            if (!body)
-            {
-                Log::Warn("[PhysicsSystem] UpdateRigidbody: Body is null");
-                return;
-            }
-
-            s_UpdateTimestep /= m_PositionIterations;
-
-            if (!body->IsStatic())
-            {
-                body->m_LinearVelocity += (m_Gravity * body->m_GravityScale) * s_UpdateTimestep;
-                body->m_LinearVelocity = body->m_LinearVelocity * m_DampingFactor;
-
-                body->m_Position += body->GetLinearVelocity() * s_UpdateTimestep;
-
-                const glm::vec3 newAngularVelocity = body->GetAngularVelocity() + (body->GetTorque() * body->GetInverseInertia() * s_UpdateTimestep);
-                body->SetAngularVelocity(newAngularVelocity * m_DampingFactor * body->GetAngularFactor());
-
-                const glm::vec3 angularVelocity = body->GetAngularVelocity() * s_UpdateTimestep;
-
-                const glm::quat newRotation = body->GetRotation() + QuatMulVec3(body->GetRotation(), angularVelocity);
-                body->SetRotation(glm::normalize(newRotation));
-            }
-
-            s_UpdateTimestep *= m_PositionIterations;
-
-        }
-
-        void PhysicsSystem::IntegrateForce(Rigidbody* body, const float deltaTime)
-        {
-            body->m_LinearVelocity += (body->m_Force * body->GetInverseMass()) * deltaTime;
-
-            body->m_AngularVelocity += glm::vec3(glm::mat3(1.0f)/*InverseInertiaTensor*/ * glm::vec4(body->m_Torque, 0.0f)) * deltaTime;
+            body->m_AngularVelocity *= body->m_AngularFactor;
 
             const float linierDamping{0.01f};
-            const float angularDamping{0.01f}; 
+            const float angularDamping{0.01f};
 
             body->m_LinearVelocity *= (1.0f - linierDamping);
             body->m_AngularVelocity *= (1.0f - angularDamping);
         }
 
-        void PhysicsSystem::IntegrateVelocity(Rigidbody *body, const float deltaTime)
+        void PhysicsSystem::IntegratePosition(Rigidbody *body, const float deltaTime)
         {
             body->m_Position += body->m_LinearVelocity * deltaTime;
 
-            const glm::quat angularVelocityQuat(0.0f, body->m_AngularVelocity.x, body->m_AngularVelocity.y, body->m_AngularVelocity.z);
-            body->m_Rotation += (angularVelocityQuat * body->m_Rotation) * 0.5f * deltaTime;
-            body->m_Rotation = glm::normalize(body->m_Rotation);
+            const float angularSpeed{glm::length(body->m_AngularVelocity)};
+            if (angularSpeed > M_EPSILON)
+            {
+                const float angle{angularSpeed * deltaTime};
+                const glm::vec3 axis{body->m_AngularVelocity / angularSpeed};
+
+                const glm::quat deltaRotation{glm::angleAxis(angle, axis)};
+
+                body->m_Rotation = glm::normalize(deltaRotation * body->m_Rotation);
+            }
         }
 
         void PhysicsSystem::Narrowphase(std::span<CollisionPair> inPair)
@@ -225,22 +179,33 @@ namespace MamontEngine
                 CollisionData collisionData{};
                 if (!CheckCollision(&pair, &collisionData))
                 {
-                    Log::Info("Check collision false");
+                    ME_LOG(LogPhysicsSystem, Warning, "Check collision false");
                     continue;
                 }
+                else
+                {
+                    ME_LOG(LogPhysicsSystem, Info, "Check collision return true");
+                    ME_LOG(LogPhysicsSystem, Info, "Collision data: penetration: {}, normal: {}", collisionData.Penetration, glm::to_string(collisionData.Normal));
+                }
 
-                Manifold &manifold = m_Manifolds[m_ManifoldsCount++];
+                if (m_ManifoldsCount > MAX_MANIFOLDS)
+                {
+                    ME_LOG(LogPhysicsSystem, Warning, "Max manifold count is reached");
+                    break;
+                }
+
+                Manifold &manifold = m_Manifolds[m_ManifoldsCount];
                 manifold.Init(body1, body2);
-
-                assert(m_ManifoldCount < MAX_MANIFOLDS);
 
                 if (BuildCollisionManifold(body1, body2, collisionData, &manifold))
                 {
+                    ResolveContacts(pair, &collisionData);
 
+                    continue;
                 }
 
-                //ResolveContacts(pair, &collisionData);
-                
+
+                m_ManifoldsCount++;
             }
         }
 
@@ -270,7 +235,7 @@ namespace MamontEngine
                 body2->m_LinearVelocity += impulse * body2->GetInverseMass();
             }
 
-            const float percent{0.2f};
+            const float percent{0.02f};
             const float slop = 0.01f;
 
             const glm::vec3 correction = std::max(inCollisionData->Penetration - slop, 0.0f) * percent * inCollisionData->Normal /
@@ -284,6 +249,17 @@ namespace MamontEngine
             {
                 body2->m_Position += correction * body2->GetInverseMass();
             }
+        }
+
+        void PhysicsSystem::SetPause(bool inValue)
+        {
+            for (uint32_t i = 0; i < m_RigidbodyCount; ++i)
+            {
+                auto &body = m_Rigidbodies[i];
+                body->UpdateMassProperties();
+            }
+
+            m_IsPaused = inValue;
         }
 
         Rigidbody *PhysicsSystem::CreateBody()

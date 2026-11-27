@@ -1,10 +1,8 @@
 #pragma once
 
 #include <Core/Camera.h>
-
-#include <Graphics/Vulkan/Pipelines/RenderPipeline.h>
+#include "Graphics/RenderData.h"
 #include <entt/entt.hpp>
-
 
 namespace MamontEngine
 {
@@ -30,7 +28,7 @@ namespace MamontEngine
 
         ~SceneRenderer();
 
-        void Render(VkCommandBuffer inCmd, std::pair<VkDescriptorSet, VkDescriptorSet> globalDescriptor, const RenderPipeline *inRenderPipeline);
+        void Render(VkCommandBuffer inCmd, std::pair<VkDescriptorSet, VkDescriptorSet> globalDescriptor);
 
         void Update(const VkExtent2D &inWindowExtent, float inDeltaTime);
 

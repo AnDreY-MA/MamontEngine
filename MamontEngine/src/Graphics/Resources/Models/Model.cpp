@@ -104,7 +104,7 @@ namespace MamontEngine
         VkBuffer          vertexBuffer     = Buffer.VertexBuffer.Buffer;
         VmaAllocation     vertexAllocation = Buffer.VertexBuffer.Allocation;
 
-        MEngine::Get().GetContextDevice().GetCurrentFrame().Deleteions.PushFunction(
+        MEngine::Get().GetContextDevice().GetCurrentFrame().FrameQueue.PushFunction(
                 [indexBuffer, indexAllocation, vertexBuffer, vertexAllocation]()
                 {
                     vmaDestroyBuffer(Allocator::GetAllocator(), indexBuffer, indexAllocation);
@@ -275,6 +275,12 @@ namespace MamontEngine
         m_Textures.clear();
         m_Textures.reserve(asset.textures.size());
 
+        const auto loadTexture = [&](uint32_t i) {
+            const auto &textureGltf = asset.textures[i];
+                const auto &image   = asset.images[textureGltf.imageIndex.value()];
+                const auto  texture = std::shared_ptr<Texture>(CreateTextureFromGltf(asset, textureGltf));
+            };
+
         for (const auto &textureGltf : asset.textures)
         {
             const auto &image   = asset.images[textureGltf.imageIndex.value()];
@@ -322,7 +328,7 @@ namespace MamontEngine
                 return {};
             }
 
-            const std::size_t imageIndex = *texture.imageIndex;
+            const std::size_t imageIndex = texture.imageIndex.value();
 
             if (imageIndex >= m_Textures.size())
             {
@@ -376,7 +382,6 @@ namespace MamontEngine
                 {
                     constants.MetalRoughTextureIndex = TextureManager::GetInstance().AddTexture(texture);
                     constants.Flags |= Material::MaterialFlags_HasNormalTexture;
-
                 }
             }
             
