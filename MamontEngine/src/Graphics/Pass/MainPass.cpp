@@ -114,9 +114,9 @@ namespace MamontEngine
 
         JobSystem::Wait(ctx);
 
-        DebugRenderer::Render(cmd);
 
         vkCmdEndRendering(cmd);
+
     }
 
     void MainPass::CreatePipeline(std::span<const VkDescriptorSetLayout> inDescriptorLaouts, std::pair<VkFormat, VkFormat> inImageFormats)

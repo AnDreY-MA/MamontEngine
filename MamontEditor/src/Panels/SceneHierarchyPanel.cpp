@@ -178,4 +178,10 @@ namespace MamontEditor
             m_SelectedEntity = newEntity;
         }
     }
+
+    void SceneHierarchyPanel::SelectEntity(const MamontEngine::Entity &inEntity)
+    {
+        m_SelectedEntity          = inEntity;
+        m_Scene->SelectEntity(m_SelectedEntity);
+    }
 } // namespace MamontEditor

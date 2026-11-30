@@ -817,7 +817,7 @@ namespace MamontEngine
 
         // CascadeImage
         {
-            constexpr VkExtent3D shadowImageExtent{SHADOWMAP_DIMENSION, SHADOWMAP_DIMENSION, 1};
+            constexpr VkExtent3D shadowImageExtent{SHADOWMAP_SIZE, SHADOWMAP_SIZE, 1};
 
             auto imageInfo = vkinit::image_create_info(
                     depthFormat, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, shadowImageExtent, CASCADECOUNT);
@@ -870,7 +870,7 @@ namespace MamontEngine
         // Create Point Shadow Image
         PointShadowMapImageViews.resize(SHADOW_FACE_NUM * MAX_POINT_LIGHT);
         uint32_t j = 0;
-        constexpr VkExtent3D shadowImageExtent{SHADOW_MAP_FACE_IMAGE_SIZE, SHADOW_MAP_FACE_IMAGE_SIZE, 1};
+        constexpr VkExtent3D shadowImageExtent{SHADOWMAP_SIZE, SHADOWMAP_SIZE, 1};
 
         for (auto& shadowMap : PointLightShadowMaps)
         {
@@ -962,7 +962,7 @@ namespace MamontEngine
             samplerInfo.compareOp     = VK_COMPARE_OP_LESS_OR_EQUAL;
             VK_CHECK(vkCreateSampler(device, &samplerInfo, nullptr, &spotSampler));
 
-            constexpr VkExtent3D size = {.width = SHADOWMAP_DIMENSION, .height = SHADOWMAP_DIMENSION, .depth = 1};
+            constexpr VkExtent3D size = {.width = SHADOWMAP_SIZE, .height = SHADOWMAP_SIZE, .depth = 1};
             VkImageCreateInfo    info{.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
             info.imageType     = VK_IMAGE_TYPE_2D;
             info.extent        = size;

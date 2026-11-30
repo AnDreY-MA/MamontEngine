@@ -9,7 +9,7 @@ namespace Allocator
 {
     VmaAllocator g_memoryAllocator = VK_NULL_HANDLE;
 
-    VmaAllocator &GetAllocator()
+    VmaAllocator GetAllocator()
     {
         return g_memoryAllocator;
     }
@@ -26,11 +26,7 @@ namespace Allocator
         assert(g_memoryAllocator != VK_NULL_HANDLE);
         VmaTotalStatistics stats;
         vmaCalculateStatistics(g_memoryAllocator, &stats);
-        // char* statsString;
-        // vmaBuildStatsString(g_memoryAllocator, &statsString, VK_TRUE);
-        // fmt::println("StatsString: {} ", statsString);
-        // vmaFreeStatsString(g_memoryAllocator, statsString);
-        fmt::println("Total device memory leaked: {} bytes", stats.total.statistics.allocationBytes);
+        fmt::println("VmaAllocator: Total device memory leaked: {} bytes", stats.total.statistics.allocationBytes);
         vmaDestroyAllocator(g_memoryAllocator);
         g_memoryAllocator = VK_NULL_HANDLE;
 
@@ -43,7 +39,11 @@ namespace Allocator
 
     uint32_t GetHeapCount()
     {
-        return g_memoryAllocator->GetMemoryHeapCount();
+        const VkPhysicalDeviceMemoryProperties *memoryProperties = nullptr;
+
+        vmaGetMemoryProperties(g_memoryAllocator, &memoryProperties);
+
+        return memoryProperties->memoryHeapCount;
     }
 }
 }

@@ -24,10 +24,10 @@ namespace MamontEditor
                 MamontEngine::MEngine::Get().ReloadShaders();
             }
 
-            bool isDrawBounds = MamontEngine::MEngine::Get().GetSceneRenderer()->IsDrawCollisionBounds();
+            bool isDrawBounds = MamontEngine::MEngine::Get().GetSceneRenderer()->IsDrawDebug();
             if (ImGui::Checkbox("Draw collision bounds", &isDrawBounds))
             {
-                MamontEngine::MEngine::Get().GetSceneRenderer()->EnableDrawCollisionBounds(isDrawBounds);
+                MamontEngine::MEngine::Get().GetSceneRenderer()->EnableDrawDebug(isDrawBounds);
             }
 
             if (ImGui::CollapsingHeader("Physics System"))

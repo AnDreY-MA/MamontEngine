@@ -25,7 +25,11 @@ namespace MamontEngine
                 .usage = inMemoryUsage,
         };
         VK_CHECK(vmaCreateBuffer(Allocator::GetAllocator(), &bufferInfo, &vmaAllocInfo, &Buffer, &Allocation, &Info));
-        
+        if (inUsage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT)
+        {
+            const VkBufferDeviceAddressInfo addressInfo{.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO, .buffer = Buffer};
+            Address = vkGetBufferDeviceAddress(LogicalDevice::GetDevice(), &addressInfo);
+        }
     }
 
     void AllocatedBuffer::Destroy()

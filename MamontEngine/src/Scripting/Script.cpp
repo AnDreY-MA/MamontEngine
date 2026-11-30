@@ -1,8 +1,8 @@
 #include "Scripting/Script.h"
 #include <sol/sol.hpp>
 #include "Core/Engine.h"
-#include "Utils/Reflection.h"
 #include "Core/Log.h"
+#include "Utils/Reflection.h"
 
 namespace MamontEngine
 {
@@ -13,7 +13,6 @@ namespace MamontEngine
 
     Script::~Script()
     {
-
     }
 
     void Script::Load(std::string_view filePath)
@@ -32,8 +31,7 @@ namespace MamontEngine
         }
 
 
-
-        m_Loaded   = true;
-        m_FilePath = filePath.data();
+        m_Loaded          = true;
+        m_FilePath        = filePath.data();
     }
-}
+} // namespace MamontEngine

@@ -72,6 +72,8 @@ namespace MamontEngine
             {
                 m_Renderer = std::make_unique<Renderer>(*m_ContextDevice.get(), m_Window);
                 m_Renderer->InitSceneRenderer(m_Scene);
+                InitImgui();
+
             });
 
         JobSystem::Execute(contextJobs,
@@ -80,11 +82,6 @@ namespace MamontEngine
                            });
         
         JobSystem::Wait(contextJobs);
-        InitImgui();
-
-        AssetMananger::Get().OnModelLoaded.Add([](Asset *inAsset) { 
-                Log::Info("OnModelLoading: {}", inAsset->GetPathFile());
-            });
 
         m_ScriptSystem = std::make_unique<ScriptSystem>();
 

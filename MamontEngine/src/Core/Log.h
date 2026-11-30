@@ -106,3 +106,5 @@ namespace MamontEngine
     while (0)
 
 #define ME_LOG(category, level, str, ...) ME_LOG_IMPL(category, level, str, ##__VA_ARGS__)
+
+DEFINE_LOG_CATEGORY(LogTemp);

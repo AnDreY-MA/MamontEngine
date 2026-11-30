@@ -22,6 +22,7 @@
 #include "Utils/VkInitializers.h"
 #include "Utils/VkPipelines.h"
 #include "Components/BoxCollisionComponent.h"
+#include "Components/TagComponent.h"
 
 namespace
 {
@@ -112,9 +113,9 @@ namespace MamontEngine
 
     void SceneRenderer::Render(VkCommandBuffer inCmd, std::pair<VkDescriptorSet, VkDescriptorSet> globalDescriptor)
     {
-        if (m_DrawCollisionBounds)
+        if (m_DrawDebug)
         {
-            DebugRenderer::Render(inCmd);
+            //DebugRenderer::Render(inCmd);
         }
     }
 
@@ -262,12 +263,38 @@ namespace MamontEngine
 
         static bool      stopPlane   = false;
         static glm::mat4 invViewProj = glm::mat4(1.f);
-        if (m_DrawCollisionBounds)
+        if (m_DrawDebug)
         {
              const auto viewCollisions = sceneRegistry.view<TransformComponent, BoxCollisionComponent>();
              for (const auto& [entity, transform, collision] : viewCollisions.each())
              {
                  DebugRenderer::Draw(collision.Box->GetBounds().Transform(transform.Matrix()), Color::GREEN);
+             }
+
+             auto selected = m_Scene->GetSelectedEntity();
+             if (selected != entt::null)
+             {
+                 const auto transform = sceneRegistry.try_get<TransformComponent>(selected);
+                 if (const auto pointLightComponent = sceneRegistry.try_get<PointLightComponent>(selected); pointLightComponent)
+                 {
+                     DebugRenderer::DrawSphere(transform->GetPosition(), pointLightComponent->GetRadius(), Color::RED);
+                 }
+                 if (const auto spotLightComponent = sceneRegistry.try_get<SpotLightComponent>(selected); spotLightComponent)
+                 {
+                     const Color red = Color::RED;
+                     DebugRenderer::DrawCone(
+                             transform->GetPosition(), transform->GetForwardVector(), spotLightComponent->Radius, spotLightComponent->OuterAngle, Color::RED);
+                     constexpr float kMinAngleDiff = 0.01f;
+                     if (spotLightComponent->InnerAngle > 0.0f && (spotLightComponent->OuterAngle - spotLightComponent->InnerAngle) > kMinAngleDiff)
+                     {
+                         const Color innerColor(red.R * 0.6f, red.G * 0.6f, red.B * 0.6f, 1.0f);
+                         DebugRenderer::DrawCone(transform->GetPosition(),
+                                                 transform->GetForwardVector(),
+                                                 glm::radians(spotLightComponent->Radius),
+                                                 glm::radians(spotLightComponent->InnerAngle),
+                                                 innerColor);
+                     }
+                 }
              }
 
              /*const auto viewSphereCollisions = sceneRegistry.view<TransformComponent, HeroPhysics::SphereCollision>();

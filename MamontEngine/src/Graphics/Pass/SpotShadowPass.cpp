@@ -90,7 +90,7 @@ namespace MamontEngine
         const VkCommandBufferBeginInfo cmdSecondaryBeginInfo = vkinit::command_buffer_begin_info(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, &inheritanceInfo);
         VK_CHECK(vkBeginCommandBuffer(cmd, &cmdSecondaryBeginInfo));
 
-        constexpr VkExtent2D extent       = {.width = SHADOWMAP_DIMENSION, .height = SHADOWMAP_DIMENSION};
+        constexpr VkExtent2D extent = {.width = SHADOWMAP_SIZE, .height = SHADOWMAP_SIZE};
 
         for (uint32_t i = 0; i < m_LightCount; ++i)
         {

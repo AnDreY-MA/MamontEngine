@@ -4,6 +4,10 @@ local audioComp = {}
 local currentTransform = {}
 local i = 21
 
+field = {
+	var = 1
+}
+
 local newPosition = Vector3.new(4.0, 10.0, -3.0)
 
 function BeginPlay()

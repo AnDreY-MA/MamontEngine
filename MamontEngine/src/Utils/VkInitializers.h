@@ -64,6 +64,6 @@ namespace MamontEngine::vkinit
 
     VkVertexInputBindingDescription vertex_input_binding_description(const uint32_t binding, const uint32_t stride, const VkVertexInputRate inputRate);
 
-    VkPipelineVertexInputStateCreateInfo pipeline_vertex_input_state_create_info(const std::vector<VkVertexInputBindingDescription>   &vertexBindingDescriptions,
-                                                                            const std::vector<VkVertexInputAttributeDescription> &vertexAttributeDescriptions);
+    VkPipelineVertexInputStateCreateInfo pipeline_vertex_input_state_create_info(std::span<const VkVertexInputBindingDescription>   vertexBindingDescriptions,
+                                                                                std::span<const VkVertexInputAttributeDescription> vertexAttributeDescriptions);
 } // namespace vkinit

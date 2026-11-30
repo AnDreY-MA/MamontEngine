@@ -14,7 +14,6 @@ namespace MamontEngine
     class WindowCore;
     struct AllocatedImage;
 
-
     struct VkContextDevice
     {
         explicit VkContextDevice(WindowCore *inWindow);

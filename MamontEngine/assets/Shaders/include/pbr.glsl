@@ -35,6 +35,34 @@ struct PBRData
   float metallic;
 };
 
+PBRData SetupPBRData(vec3 albedo, float metallic, float roughness, vec3 normal)
+{
+    const vec3 F0 = mix(vec3(0.04), albedo, metallic);
+
+    const vec3 specularColor = mix(F0, albedo, metallic);
+
+    const float reflectance = max(max(specularColor.r, specularColor.g), specularColor.b);
+    const float reflectance90 = clamp(reflectance * 25.0, 0.0, 1.0);
+    const vec3 specularEnviromentR0 = specularColor.rgb;
+    const vec3 specularEnviromentR90 = vec3(1.0, 1.0, 1.0) * reflectance90;
+    const vec3 diffuseColor = albedo * (vec3(1.0) - F0) * (1.0 - metallic);
+
+    PBRData data;
+    data.N = normal;
+  
+    data.roughness = roughness;
+    data.metallic = metallic;
+    data.alphaRoughness = roughness * roughness;
+    data.albedo = albedo;
+    data.reflectance0 = specularEnviromentR0;
+    data.reflectance90 = specularEnviromentR90;
+    data.diffuseColor = diffuseColor;
+    data.specularColor = specularColor;
+    data.F0 = F0;
+
+    return data;
+}
+
 vec3 gammaCorrect(vec3 color, float gamma) {
   return pow(color, vec3(1.0 / gamma));
 }

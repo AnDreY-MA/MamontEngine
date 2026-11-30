@@ -71,7 +71,7 @@ namespace MamontEngine
 
         const VkCommandBufferBeginInfo cmdSecondaryBeginInfo = vkinit::command_buffer_begin_info(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, &inheritanceInfo);
 
-        constexpr VkExtent2D cascadeExtent = {.width = SHADOWMAP_DIMENSION  , .height = SHADOWMAP_DIMENSION};
+        constexpr VkExtent2D cascadeExtent = {.width = SHADOWMAP_SIZE, .height = SHADOWMAP_SIZE};
         const auto           materialBufferAddress{MaterialAllocator::GetBufferAddess()};
 
 
@@ -115,7 +115,39 @@ namespace MamontEngine
         vkCmdSetScissor(cmd, 0, 1, &scissor);
         vkCmdSetDepthBias(cmd, 1.25f, 0.f, 1.75f);
 
-        for (uint32_t i = 0; i < m_CascadeImageViews.size(); ++i)
+        JobSystem::Context cascadeContext;
+        JobSystem::Context objectContext;
+
+        JobSystem::Dispatch(cascadeContext,
+                            m_CascadeImageViews.size(),
+                            64,
+                            [&](const JobSystem::JobDispatchArgs &argsCascade)
+                            {
+                                const VkRenderingAttachmentInfo depthAttachment =
+                                        vkinit::depth_attachment_info(m_CascadeImageViews[argsCascade.JobIndex], VK_ATTACHMENT_LOAD_OP_CLEAR);
+
+                                const VkRenderingInfo renderCascadeInfo = vkinit::rendering_info(cascadeExtent, nullptr, &depthAttachment);
+
+                                vkCmdBeginRendering(cmd, &renderCascadeInfo);
+
+                                JobSystem::Dispatch(objectContext,
+                                                    inDrawContext.OpaqueSurfaces.size(),
+                                                    128,
+                                                    [&](const JobSystem::JobDispatchArgs &args)
+                                                    {
+                                                        draw(inDrawContext.OpaqueSurfaces[args.JobIndex], argsCascade.JobIndex);
+
+                                    });
+
+                                JobSystem::Wait(objectContext);
+
+
+                                vkCmdEndRendering(cmd);
+                            });
+
+        JobSystem::Wait(cascadeContext);
+
+        /*for (uint32_t i = 0; i < m_CascadeImageViews.size(); ++i)
         {
             const VkRenderingAttachmentInfo depthAttachment = vkinit::depth_attachment_info(m_CascadeImageViews[i], VK_ATTACHMENT_LOAD_OP_CLEAR);
 
@@ -132,7 +164,7 @@ namespace MamontEngine
             }
 
             vkCmdEndRendering(cmd);
-        }
+        }*/
         VkUtil::transition_image(cmd, m_CascadeImage, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
 
         VK_CHECK(vkEndCommandBuffer(cmd));
@@ -257,7 +289,7 @@ namespace MamontEngine
         pipelineBuilder.SetMultisamplingNone();
         pipelineBuilder.SetCullMode(VK_CULL_MODE_NONE, VK_FRONT_FACE_COUNTER_CLOCKWISE);
         pipelineBuilder.DisableBlending();
-        // pipelineBuilder.SetDepthBiasEnable(VK_TRUE);
+        pipelineBuilder.SetDepthBiasEnable(VK_TRUE);
         pipelineBuilder.EnableDepthClamp(VK_TRUE);
         pipelineBuilder.AddDynamicState(VK_DYNAMIC_STATE_DEPTH_BIAS);
 

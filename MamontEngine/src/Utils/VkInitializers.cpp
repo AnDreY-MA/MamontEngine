@@ -404,8 +404,8 @@ MamontEngine::vkinit::vertex_input_binding_description(const uint32_t binding, c
 }
 
 VkPipelineVertexInputStateCreateInfo
-MamontEngine::vkinit::pipeline_vertex_input_state_create_info(const std::vector<VkVertexInputBindingDescription>   &vertexBindingDescriptions,
-                                                              const std::vector<VkVertexInputAttributeDescription> &vertexAttributeDescriptions)
+MamontEngine::vkinit::pipeline_vertex_input_state_create_info(std::span<const VkVertexInputBindingDescription>   vertexBindingDescriptions,
+                                                              std::span<const VkVertexInputAttributeDescription> vertexAttributeDescriptions)
 {
     VkPipelineVertexInputStateCreateInfo pipelineVertexInputStateCreateInfo{};
     pipelineVertexInputStateCreateInfo.sType                           = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;

@@ -70,39 +70,14 @@ void main()
     const vec4 metallicRoughness = texture(bindlessTextures[nonuniformEXT(materialData.MetalRoughTextureIndex)], inUV);
     const float metallic = metallicRoughness.b * materialData.metallicFactor;
     const float roughness = clamp(metallicRoughness.g * materialData.roughnessFactor, 0.089, 1.0);
-    const float alphaRoughness = roughness * roughness;
 
-
-    const vec3 F0 = mix(vec3(0.04), albedo, metallic);
-
-    const vec3 specularColor = mix(F0, albedo, metallic);
-
-    const float reflectance = max(max(specularColor.r, specularColor.g), specularColor.b);
-    const float reflectance90 = clamp(reflectance * 25.0, 0.0, 1.0);
-    const vec3 specularEnviromentR0 = specularColor.rgb;
-    const vec3 specularEnviromentR90 = vec3(1.0, 1.0, 1.0) * reflectance90;
-    const vec3 diffuseColor = albedo * (vec3(1.0) - F0) * (1.0 - metallic);
-
-    PBRData pbrData;
-    pbrData.N = N;
-  
-    pbrData.roughness = roughness;
-    pbrData.metallic = metallic;
-    pbrData.alphaRoughness = alphaRoughness;
-    pbrData.albedo = albedo;
-    pbrData.reflectance0 = specularEnviromentR0;
-    pbrData.reflectance90 = specularEnviromentR90;
-    pbrData.diffuseColor = diffuseColor;
-    pbrData.specularColor = specularColor;
-    pbrData.F0 = F0;
+    const PBRData pbrData = SetupPBRData(albedo, metallic, roughness, N);
 
     vec3 lightColor = vec3(0.0);
 
     // Direction Light
     if (bool(lightData.IsActive))
     {
-        //const uint cascadeIndex = GetCascadeIndex(inViewPos);
-
         uint cascadeIndex = 0;
         for (uint i = 0; i < SHADOW_MAP_CASCADE_COUNT - 1; ++i)
         {

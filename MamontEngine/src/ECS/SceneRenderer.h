@@ -61,8 +61,8 @@ namespace MamontEngine
             return m_LightData.HasDirectionLight;
         }
 
-        bool IsDrawCollisionBounds() const { return m_DrawCollisionBounds; }
-        void EnableDrawCollisionBounds(bool value){ m_DrawCollisionBounds = value; }
+        bool IsDrawDebug() const { return m_DrawDebug; }
+        void EnableDrawDebug(bool value){ m_DrawDebug = value; }
 
         inline const LightData &GetLightData() const { return m_LightData; }
 
@@ -94,7 +94,7 @@ namespace MamontEngine
 
         uint32_t m_DrawObjectCount{0};
 
-        bool m_DrawCollisionBounds{false};
+        bool m_DrawDebug{false};
     };
 
 } // namespace MamontEngine

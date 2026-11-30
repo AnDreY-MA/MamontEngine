@@ -91,10 +91,11 @@ namespace MamontEngine
         JobSystem::Execute(ctxPipelines, [&](auto &args) { m_CascadeShadowPass->CreatePipeline(layouts, m_DeviceContext.CascadeDepthImage.ImageFormat); });
         JobSystem::Execute(ctxPipelines, [&](auto &args) { m_PointShadowPass->CreatePipeline(layouts, m_DeviceContext.CascadeDepthImage.ImageFormat); });
         JobSystem::Execute(ctxPipelines, [&](auto &args) { m_SpotShadowPass->CreatePipeline(layouts, m_DeviceContext.CascadeDepthImage.ImageFormat); });
+        JobSystem::Execute(ctxPipelines, [&](auto &args) { DebugRenderer::Init(); });
         
         
         JobSystem::Wait(ctxPipelines);
-        DebugRenderer::Init(device, layouts);
+        
         timer.Update();
 
         ME_LOG(LogRenderer, Info, "Init pipelines of time: {}", timer.GetMillis());
@@ -192,13 +193,15 @@ namespace MamontEngine
 
         m_Stats.MeshDrawTime = elapsed.count() / 1000.f;
         m_Stats.DrawObjectCount = m_MainPass->GetDrawCount();
+
+        DebugRenderer::Render(inCmd, images);
     }
 
     void Renderer::RenderShadows(VkCommandBuffer inCmd)
     {
         PROFILE_FUNCTION();
 
-        const auto start = std::chrono::high_resolution_clock::now();
+        const auto  start        = std::chrono::steady_clock::now();
         const auto &currentFrame = m_DeviceContext.GetCurrentFrame();
 
         const auto &lightData = m_SceneRenderer->GetLightData();
@@ -226,11 +229,10 @@ namespace MamontEngine
             m_SpotShadowPass->Render(inCmd, descriptors, m_SceneRenderer->GetDrawContext(), m_SceneRenderer->GetGPUSceneData().Viewproj);
         }
 
-        const auto end     = std::chrono::high_resolution_clock::now();
+        const auto end     = std::chrono::steady_clock::now();
         const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
 
         m_Stats.ShadowsDrawTime = elapsed.count() / 1000.f;
-
     }
 
     void Renderer::UpdateUniformBuffers()

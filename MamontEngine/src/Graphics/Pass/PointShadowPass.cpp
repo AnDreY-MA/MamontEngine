@@ -159,7 +159,7 @@ namespace MamontEngine
 
         VK_CHECK(vkBeginCommandBuffer(cmd, &cmdSecondaryBeginInfo));
 
-        constexpr VkExtent2D extent = {.width = SHADOW_MAP_FACE_IMAGE_SIZE, .height = SHADOW_MAP_FACE_IMAGE_SIZE};
+        constexpr VkExtent2D extent       = {.width = SHADOWMAP_SIZE, .height = SHADOWMAP_SIZE};
         const auto           currentFrame = MEngine::Get().GetContextDevice().GetFrame();
         const auto           materialBufferAddress{MaterialAllocator::GetBufferAddess()};
 

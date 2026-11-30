@@ -4,7 +4,7 @@ namespace MamontEngine
 {
 namespace Allocator
 {
-    VmaAllocator &GetAllocator();
+    VmaAllocator GetAllocator();
 
     void Init(const VmaAllocatorCreateInfo &create_info);
 

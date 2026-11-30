@@ -53,6 +53,15 @@ namespace MamontEngine
         Entity GetEntity(UID Id);
 
         inline bool IsSimulated() const { return !m_IsPaused; }
+        void SelectEntity(entt::entity inEntity)
+        {
+            m_EntitySelected = inEntity;
+        }
+
+        inline entt::entity GetSelectedEntity() const
+        {
+            return m_EntitySelected;
+        }
 
     private:
         Entity CreateEntity(UID inId, std::string_view inName);
@@ -70,10 +79,13 @@ namespace MamontEngine
         entt::registry     m_Registry;
         JobSystem::Context updateContext;
 
+        entt::entity m_EntitySelected{entt::null};
+
         bool m_IsPaused{true};
 
         friend class Entity;
         friend class SceneHierarchyPanel;
+        //friend void SceneHierarchyPanel::SelectEntity(const Entity &);
 
         template <typename Archive>
         friend void save(Archive &archive, const Scene &scene)
