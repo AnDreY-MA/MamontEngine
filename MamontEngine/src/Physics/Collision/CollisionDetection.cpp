@@ -40,7 +40,8 @@ namespace MamontEngine
 
     namespace HeroPhysics
     {
-        static constexpr float EPSILON = glm::epsilon<float>();
+        static constexpr float EPSILON = 0.000001f;
+
 
         struct Edge
         {
@@ -456,7 +457,6 @@ namespace MamontEngine
                     contact.RelativePos1 = contactPosition - body1->GetPosition();
 
                     contact.RelativePos2 = contactPosition - body2->GetPosition();
-
 
                     return manifold->AddContact(contact);
                 }

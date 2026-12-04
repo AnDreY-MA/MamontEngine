@@ -45,7 +45,10 @@ namespace MamontEngine
 
         void Narrowphase(std::span<CollisionPair> inPair);
 
-        void ResolveContacts(const CollisionPair& inPair, const class CollisionData* inCollisionData);
+        void ResolveContacts();
+        void ResolveContact(Rigidbody *body1, Rigidbody *body2, const ContactPoint &inContactPoint);
+        void ResolveContactVelocity(Rigidbody *body1, Rigidbody *body2, const ContactPoint &inContactPoint);
+        void ResolveContactPosition(Rigidbody *body1, Rigidbody *body2, const ContactPoint &inContactPoint);
 
 	private:
         bool      m_IsPaused{true};

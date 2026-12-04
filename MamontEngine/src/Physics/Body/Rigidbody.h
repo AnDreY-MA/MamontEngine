@@ -149,12 +149,13 @@ namespace MamontEngine
                 m_Sleep = false;
             }
 
-            inline void AddImpulse(const glm::vec3& impulse)
+            inline void AddImpulse(const glm::vec3 &impulse, const glm::vec3 &relativePosition)
             {
                 if (!IsDynamic())
                     return;
 
                 m_LinearVelocity += impulse * GetInverseMass();
+                m_AngularVelocity += GetInverseInertiaWorld() * glm::cross(relativePosition, impulse);
             }
 
             inline void AddAngularImpulse(const glm::vec3& impulse)
@@ -214,7 +215,7 @@ namespace MamontEngine
             float m_LinearDamping{0.1f};
             float m_AngularDamping{0.1f};
 
-            float m_Restitution{0.5f};
+            float m_Restitution{0.0f};
             float m_GravityScale{1.0f};
             bool  m_Sleep{false};
 

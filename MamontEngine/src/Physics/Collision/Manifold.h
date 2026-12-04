@@ -45,6 +45,17 @@ namespace MamontEngine
                 return {m_Contacts.data(), m_ContactCount};
             }
 
+            Rigidbody* GetBody1() const
+            {
+                return m_Body1;
+            }
+            Rigidbody *GetBody2() const
+            {
+                return m_Body2;
+            }
+
+            void DebugDraw();
+
         private:
             Rigidbody *m_Body1;
             Rigidbody *m_Body2;

@@ -21,6 +21,8 @@ namespace HeroPhysics
         meta.data<&Rigidbody::m_GravityScale>("Gravity Scale");
         meta.data<&Rigidbody::m_Sleep>("Sleep");
         meta.data<&Rigidbody::m_MotionType>("Motion Type");
+        meta.data<&Rigidbody::m_LinearVelocity>("Linear Velocity");
+        meta.data<&Rigidbody::m_AngularVelocity>("Angular Velocity");
     }
     FINISH_REFLECT()
 
@@ -47,12 +49,12 @@ namespace HeroPhysics
 
     void Rigidbody::UpdateMassProperties()
     {
-        if (!IsDynamic())
+        /*if (!IsDynamic())
         {
             m_InverseMass = 0.0f;
             m_InverseInertia = glm::mat3(0.0f);
             return;
-        }
+        }*/
 
         m_InverseMass = 1.0f / m_Mass;
 
