@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/UID.h"
+#include <mutex>
 
 namespace MamontEngine
 {
@@ -23,22 +24,20 @@ namespace MamontEngine
 
 		std::weak_ptr<Texture> GetTexture(uint32_t id) const
         {
+            std::lock_guard lock(m_TextureMutex);
+            if (id >= m_Textures.size())
+                return {};
+
             return m_Textures[id];
         }
 
 		inline uint32_t GetWhiteTexture() const { return m_WhiteTextureIndex; }
 		
-		inline VkSampler& GetDefaultSampler()
-        {
-            return m_DefaultSampler;
-        }
-
 	private:
         std::vector<std::shared_ptr<Texture>> m_Textures;
 
-		VkSampler m_DefaultSampler{VK_NULL_HANDLE};
+		mutable std::mutex m_TextureMutex;
 
 		uint32_t m_WhiteTextureIndex{0};
-
 	};
 }

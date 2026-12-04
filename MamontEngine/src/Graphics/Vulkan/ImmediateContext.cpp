@@ -1,6 +1,7 @@
 #include "Graphics/Vulkan/ImmediateContext.h"
 #include "Utils/VkInitializers.h"
 #include "Graphics/Devices/LogicalDevice.h"
+#include <mutex>
 
 namespace MamontEngine
 {
@@ -13,6 +14,7 @@ namespace ImmediateContext
         VkFence         Fence{VK_NULL_HANDLE};
         VkQueue         GraphicsQueue{VK_NULL_HANDLE};
 
+        std::mutex Mutex;
     } s_ImmediateContext;
 
     void InitImmediateContext(VkQueue graphicQueue, uint32_t queueFamilyIndex)
@@ -36,6 +38,8 @@ namespace ImmediateContext
 
     void ImmediateSubmit(std::function<void(VkCommandBuffer cmd)>&& inFunction)
     {
+        std::scoped_lock lock(s_ImmediateContext.Mutex);
+
         const VkDevice& device = LogicalDevice::GetDevice();
 
         if (vkGetFenceStatus(device, s_ImmediateContext.Fence) != VK_SUCCESS)

@@ -114,7 +114,6 @@ namespace MamontEngine
 
         JobSystem::Wait(ctx);
 
-
         vkCmdEndRendering(cmd);
 
     }

@@ -18,7 +18,7 @@
 
 namespace MamontEngine
 {
-    constexpr bool bUseValidationLayers = true;
+    constexpr bool bUseValidationLayers = false;
 
     constexpr uint32_t BindlessTextureBinding = 10;
     constexpr uint32_t MAX_BINDLESS_RESOURCE = 1024;
@@ -108,7 +108,12 @@ namespace MamontEngine
     {
         vkb::InstanceBuilder builder;
 
-        const auto instRet = builder.set_app_name("Mamont App").request_validation_layers(bUseValidationLayers)
+
+        const auto instRet = builder.set_app_name("Mamont App")
+                                     .request_validation_layers(bUseValidationLayers)
+                                     //.add_validation_feature_enable(VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT)
+                                     //.add_validation_feature_enable(VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT)
+                                     //.add_validation_feature_enable(VK_VALIDATION_FEATURE_ENABLE_BEST_PRACTICES_EXT)
                                      //.use_default_debug_messenger()
                                      .require_api_version(1, 4, 321)
                                      .build();
@@ -123,7 +128,7 @@ namespace MamontEngine
             debugCreateInfo.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_VERBOSE_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT |
                                               VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
             debugCreateInfo.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
-                                          VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
+                                              VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_DEVICE_ADDRESS_BINDING_BIT_EXT;
             debugCreateInfo.pfnUserCallback = DetailedDebugCallback;
             debugCreateInfo.pUserData       = nullptr;
 
@@ -150,7 +155,7 @@ namespace MamontEngine
 
         inWindow->CreateSurface(Instance, &Surface);
 
-        constexpr auto deviceFeatures = VkPhysicalDeviceFeatures{.imageCubeArray            = VK_TRUE,
+        constexpr auto deviceFeatures = VkPhysicalDeviceFeatures{.robustBufferAccess = VK_TRUE, .imageCubeArray            = VK_TRUE,
                                                                  .geometryShader            = VK_TRUE,
                                                                  .sampleRateShading         = VK_TRUE,
                                                                  .multiDrawIndirect         = VK_TRUE,
@@ -160,14 +165,16 @@ namespace MamontEngine
                                                                  .depthBiasClamp            = VK_TRUE,
                                                                  .alphaToOne                = VK_TRUE,
                                                                  .samplerAnisotropy         = VK_TRUE, 
-            
-                                                                 .shaderInt64               = VK_TRUE};
+                                                                    .vertexPipelineStoresAndAtomics = VK_TRUE,
+                                                                 .fragmentStoresAndAtomics = VK_TRUE,
+                                                                 .shaderInt64               = VK_TRUE,
+        };
 
         VkPhysicalDeviceFeatures2 deviceFeatures2{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = nullptr, .features = deviceFeatures};
 
 
         constexpr VkPhysicalDeviceVulkan14Features features14 = {
-            .maintenance5 = VK_TRUE, .maintenance6 = VK_TRUE, .pushDescriptor = VK_TRUE
+                .maintenance5 = VK_TRUE, .maintenance6 = VK_TRUE, .pipelineProtectedAccess = VK_TRUE, .pipelineRobustness = VK_TRUE, .pushDescriptor = VK_TRUE 
         };
 
         constexpr VkPhysicalDeviceVulkan13Features features = {
@@ -180,6 +187,7 @@ namespace MamontEngine
         };
         
         constexpr VkPhysicalDeviceVulkan12Features features12 = {
+                .storageBuffer8BitAccess = VK_TRUE,
                 .uniformAndStorageBuffer8BitAccess = VK_TRUE,
                 .shaderInt8                        = VK_TRUE,
                 .descriptorIndexing                = VK_TRUE,
@@ -203,20 +211,19 @@ namespace MamontEngine
 #endif
                 .timelineSemaphore = VK_TRUE,
 
+
                 .bufferDeviceAddress       = VK_TRUE,
+                .vulkanMemoryModel   = VK_TRUE,
+                .vulkanMemoryModelDeviceScope = VK_TRUE,
                 .shaderOutputViewportIndex = VK_TRUE,
                 
                 .shaderOutputLayer         = VK_TRUE,
         };
 
-        VkPhysicalDeviceRobustness2FeaturesKHR robustness2Features{};
-        robustness2Features.sType               = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_KHR;
-        robustness2Features.robustBufferAccess2 = VK_TRUE;
-        robustness2Features.robustImageAccess2  = VK_TRUE;
-        robustness2Features.nullDescriptor      = VK_TRUE;
-
-        
-
+        constexpr VkPhysicalDeviceRobustness2FeaturesKHR robustness2Feature{.sType               = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_KHR,
+                                                                  .pNext               = nullptr,
+                                                                  .robustBufferAccess2 = VK_TRUE,
+                                                                  .robustImageAccess2  = VK_TRUE};
 
         vkb::PhysicalDeviceSelector selector{vkbInstance};
 
@@ -236,7 +243,7 @@ namespace MamontEngine
                                                            .set_required_features_12(features12)
                                                            .set_surface(Surface)
                                                            .add_required_extensions(extensions)
-                                                           //.add_required_extension_features(robustness2Features)
+                                                           .add_required_extension_features(robustness2Feature)
                                                            .select()
                                                            .value();
         fmt::print("Physical Device: {}", physicalDevice.name);
@@ -274,10 +281,7 @@ namespace MamontEngine
 
         m_SkyboxTexture = std::unique_ptr<Texture>(LoadCubeMapTexture(DEFAULT_ASSETS_DIRECTORY + "Textures/cubemap_vulkan.ktx", VK_FORMAT_R8G8B8A8_UNORM));
 
-        std::cerr << "-----m_SkyboxTexture: " << m_SkyboxTexture->Image << "\n";
-
         m_BRDFUTTexture = std::unique_ptr<Texture>(GenerateBRDFLUT());
-        std::cerr << "-----m_BRDFUTTexture: " << m_BRDFUTTexture->Image << "\n";
 
         InitSceneBuffers();
 
@@ -290,9 +294,7 @@ namespace MamontEngine
         VkPhysicalDeviceFeatures2                  device_features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &indexing_features};
 
         vkGetPhysicalDeviceFeatures2(PhysicalDevice::GetDevice(), &device_features);
-        // For the feature to be correctly working, we need both the possibility to partially bind a descriptor,
-        // as some entries in the bindless array will be empty, and SpirV runtime descriptors.
-        bool bindlessSupported = indexing_features.descriptorBindingPartiallyBound && indexing_features.runtimeDescriptorArray;
+        const bool bindlessSupported = indexing_features.descriptorBindingPartiallyBound && indexing_features.runtimeDescriptorArray;
 
         Log::Info("bindlessSupported: {}", bindlessSupported);
 
@@ -301,11 +303,19 @@ namespace MamontEngine
 
         fmt::println("max push constants size: {}", physicalProperties.limits.maxPushConstantsSize);
 
+        VkQueryPoolCreateInfo queryInfo{.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .pNext = nullptr};
+        queryInfo.queryType = VK_QUERY_TYPE_TIMESTAMP;
+        queryInfo.queryCount = 2;
+
+        vkCreateQueryPool(LogicalDevice::GetDevice(), &queryInfo, nullptr, &QueryPool);
+
     }
 
     VkContextDevice::~VkContextDevice()
     {
         VkDevice device = LogicalDevice::GetDevice();
+
+        vkDestroyQueryPool(device, QueryPool, nullptr);
 
         DestroyBindlessDescriptor();
 
@@ -356,6 +366,12 @@ namespace MamontEngine
         {
             PROFILE_ZONE("vkResetCommandPool");
             VK_CHECK(vkResetCommandPool(device, currentFrame.CommandPool, 0));
+            VK_CHECK(vkResetCommandPool(device, currentFrame.PointShadowPool, 0));
+            VK_CHECK(vkResetCommandPool(device, currentFrame.SpotShadowPool, 0));
+            for (auto& shadowPool : currentFrame.CascadeShadowPools)
+            {
+                VK_CHECK(vkResetCommandPool(device, shadowPool, 0));
+            }
         }
 
         const auto [resultAcquire, swapchainImageIndex] = Swapchain.AcquireImage(device, currentFrame.SwapchainSemaphore);
@@ -458,9 +474,29 @@ namespace MamontEngine
             const auto cmdSecondaryAllocInfo = vkinit::command_buffer_allocate_info(frame.CommandPool, 1, VK_COMMAND_BUFFER_LEVEL_SECONDARY);
             VK_CHECK(vkAllocateCommandBuffers(device, &cmdSecondaryAllocInfo, &frame.UICommandBuffer));
 
-            const auto cmdShadowAllocInfo = vkinit::command_buffer_allocate_info(frame.CommandPool, 1, VK_COMMAND_BUFFER_LEVEL_SECONDARY);
-            VK_CHECK(vkAllocateCommandBuffers(device, &cmdShadowAllocInfo, &frame.ShadowCommandBuffer));
+            for (size_t i = 0; i < frame.CascadeShadowCmdBuffers.size(); ++i)
+            {
+                const VkCommandPoolCreateInfo shadowcommandPoolInfo = vkinit::command_pool_create_info(
+                        m_GraphicsQueueFamily, VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT | VK_COMMAND_POOL_CREATE_TRANSIENT_BIT);
+                VK_CHECK(vkCreateCommandPool(device, &shadowcommandPoolInfo, nullptr, &frame.CascadeShadowPools[i]));
 
+                const auto cmdShadowAllocInfo = vkinit::command_buffer_allocate_info(frame.CascadeShadowPools[i], 1, VK_COMMAND_BUFFER_LEVEL_SECONDARY);
+                VK_CHECK(vkAllocateCommandBuffers(device, &cmdShadowAllocInfo, &frame.CascadeShadowCmdBuffers[i]));
+            }
+            {
+                const VkCommandPoolCreateInfo shadowcommandPoolInfo = vkinit::command_pool_create_info(
+                        m_GraphicsQueueFamily, VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT | VK_COMMAND_POOL_CREATE_TRANSIENT_BIT);
+                VK_CHECK(vkCreateCommandPool(device, &shadowcommandPoolInfo, nullptr, &frame.PointShadowPool));
+                const auto cmdShadowAllocInfo = vkinit::command_buffer_allocate_info(frame.PointShadowPool, 1, VK_COMMAND_BUFFER_LEVEL_SECONDARY);
+                VK_CHECK(vkAllocateCommandBuffers(device, &cmdShadowAllocInfo, &frame.PointShadowCmdBuffer));
+            }
+            {
+                const VkCommandPoolCreateInfo shadowcommandPoolInfo = vkinit::command_pool_create_info(
+                        m_GraphicsQueueFamily, VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT | VK_COMMAND_POOL_CREATE_TRANSIENT_BIT);
+                VK_CHECK(vkCreateCommandPool(device, &shadowcommandPoolInfo, nullptr, &frame.SpotShadowPool));
+                const auto cmdShadowAllocInfo = vkinit::command_buffer_allocate_info(frame.SpotShadowPool, 1, VK_COMMAND_BUFFER_LEVEL_SECONDARY);
+                VK_CHECK(vkAllocateCommandBuffers(device, &cmdShadowAllocInfo, &frame.SpotShadowCmdBuffer));
+            }
         }
 
 #ifdef PROFILING
@@ -481,9 +517,16 @@ namespace MamontEngine
     {
         const VkDevice device = LogicalDevice::GetDevice();
 
-        for (size_t i = 0; i < FRAME_OVERLAP; i++)
+        for (auto& frame : m_Frames)
         {
-            vkDestroyCommandPool(device, GetFrameAt(i).CommandPool, nullptr);
+            vkDestroyCommandPool(device, frame.CommandPool, nullptr);
+            for (auto& shadowPool : frame.CascadeShadowPools)
+            {
+                vkDestroyCommandPool(device, shadowPool, nullptr);
+            }
+            vkDestroyCommandPool(device, frame.PointShadowPool, nullptr);
+            vkDestroyCommandPool(device, frame.SpotShadowPool, nullptr);
+
         }
         vkDestroyCommandPool(device, m_TracyInfo.CommandPool, nullptr);
     }
@@ -712,14 +755,16 @@ namespace MamontEngine
 
     void VkContextDevice::UpdateBindlessDescriptorSet(const VkDescriptorImageInfo inImageInfo, uint32_t id)
     {
-        VkWriteDescriptorSet write{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .pNext = nullptr, 
-            .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER
+        assert(id < MAX_BINDLESS_RESOURCE);
+
+        const VkWriteDescriptorSet write{.sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .pNext           = nullptr,
+            .dstSet          = BindlessDescritporSet,
+            .dstBinding      = BindlessTextureBinding,
+            .dstArrayElement = id,
+            .descriptorCount = 1,
+            .descriptorType  = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+            .pImageInfo      = &inImageInfo
         };
-        write.dstBinding      = BindlessTextureBinding;
-        write.descriptorCount = 1;
-        write.dstSet          = BindlessDescritporSet;
-        write.dstArrayElement = id;
-        write.pImageInfo      = &inImageInfo;
 
         vkUpdateDescriptorSets(LogicalDevice::GetDevice(), 1, &write, 0, nullptr);
     }
@@ -839,7 +884,7 @@ namespace MamontEngine
 
             ImmediateContext::ImmediateSubmit(
                     [&](VkCommandBuffer cmd)
-                    { VkUtil::transition_image(cmd, CascadeDepthImage.Image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL); });
+                    { VkUtil::transition_image(cmd, CascadeDepthImage.Image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL); });
             
         }
 
@@ -1040,16 +1085,17 @@ namespace MamontEngine
                 VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MAX_BINDLESS_RESOURCE},
                 VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, MAX_BINDLESS_RESOURCE}};
 
-        VkDescriptorPoolCreateInfo poolInfo = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .pNext = nullptr};
-        poolInfo.flags                      = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
-        poolInfo.maxSets                    = MAX_BINDLESS_RESOURCE * static_cast<uint32_t>(poolSizedBindless.size());
-        poolInfo.poolSizeCount              = poolSizedBindless.size();
-        poolInfo.pPoolSizes                 = poolSizedBindless.data();
+        const VkDescriptorPoolCreateInfo poolInfo = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .pNext = nullptr,
+            .flags                      = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT,
+            .maxSets                    = 1,
+            .poolSizeCount              = poolSizedBindless.size(),
+            .pPoolSizes                 = poolSizedBindless.data()
+        };
 
         VK_CHECK(vkCreateDescriptorPool(device, &poolInfo, nullptr, &BindlessDescriptorPool));
 
-        const uint32_t                              poolCount = static_cast<uint32_t>(poolSizedBindless.size());
-        std::array<VkDescriptorSetLayoutBinding, 4> bindings{};
+        constexpr uint32_t                          poolCount = static_cast<uint32_t>(poolSizedBindless.size());
+        std::array<VkDescriptorSetLayoutBinding, 2> bindings{};
 
         bindings[0].descriptorType     = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         bindings[0].descriptorCount    = MAX_BINDLESS_RESOURCE;
@@ -1063,30 +1109,26 @@ namespace MamontEngine
         bindings[1].stageFlags         = VK_SHADER_STAGE_ALL;
         bindings[1].pImmutableSamplers = nullptr;
 
-        VkDescriptorSetLayoutCreateInfo layoutInfo = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-        layoutInfo.bindingCount                    = poolCount;
-        layoutInfo.pBindings                       = bindings.data();
-        layoutInfo.flags                           = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT;
-
-        VkDescriptorBindingFlags bindlessFlags = VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT |
-                                                 /*VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT |*/ VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
-        std::array<VkDescriptorBindingFlags, 4> binding_flags{};
-
-        binding_flags[0] = bindlessFlags;
-        binding_flags[1] = bindlessFlags;
+        constexpr VkDescriptorBindingFlags bindlessFlags = VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
+        constexpr std::array<VkDescriptorBindingFlags, 2> binding_flags{bindlessFlags, bindlessFlags};
 
         const VkDescriptorSetLayoutBindingFlagsCreateInfoEXT extendedInfo{.sType         = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO,
                                                                           .pNext         = nullptr,
-                                                                          .bindingCount  = poolCount,
+                                                                          .bindingCount  = static_cast<uint32_t>(binding_flags.size()),
                                                                           .pBindingFlags = binding_flags.data()};
 
-        layoutInfo.pNext = &extendedInfo;
+        const VkDescriptorSetLayoutCreateInfo layoutInfo = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .pNext = &extendedInfo,
+            .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT,
+            .bindingCount                    = poolCount,
+            .pBindings                       = bindings.data(),
+        };
 
         VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &BindlessDescriptorLayout));
-        VkDescriptorSetAllocateInfo allocInfo{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .pNext = nullptr};
-        allocInfo.descriptorPool     = BindlessDescriptorPool;
-        allocInfo.pSetLayouts        = &BindlessDescriptorLayout;
-        allocInfo.descriptorSetCount = 1;
+        const VkDescriptorSetAllocateInfo allocInfo{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .pNext = nullptr,
+            .descriptorPool     = BindlessDescriptorPool,
+            .descriptorSetCount = 1,
+            .pSetLayouts        = &BindlessDescriptorLayout,
+        };
 
         VK_CHECK(vkAllocateDescriptorSets(device, &allocInfo, &BindlessDescritporSet));
     }

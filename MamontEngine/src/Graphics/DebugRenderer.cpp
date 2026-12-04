@@ -184,7 +184,7 @@ namespace MamontEngine
             constexpr VkClearValue          clearDepth      = {.depthStencil = {1.0f, 0}};
             VkRenderingAttachmentInfo colorAttachment = vkinit::attachment_info(images.first.ImageView, nullptr);
             colorAttachment.loadOp                          = VK_ATTACHMENT_LOAD_OP_LOAD;
-            const VkRenderingAttachmentInfo depthAttachment = vkinit::depth_attachment_info(images.second.ImageView, VK_ATTACHMENT_LOAD_OP_LOAD, 1.f);
+            const VkRenderingAttachmentInfo depthAttachment = vkinit::depth_attachment_info(images.second.ImageView, VK_ATTACHMENT_LOAD_OP_CLEAR, 1.f);
 
             const VkRenderingInfo renderInfo = vkinit::rendering_info(extent, &colorAttachment, &depthAttachment);
 

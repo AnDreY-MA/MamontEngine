@@ -23,8 +23,7 @@ namespace MamontEngine
         VmaAllocation     Allocation{VK_NULL_HANDLE};
         VmaAllocationInfo Info;
         VkExtent3D        ImageExtent{0, 0, 0};
-        VkFormat          ImageFormat;
-        VkDeviceMemory    DeviceMemory{VK_NULL_HANDLE};
+        VkFormat          ImageFormat{VK_FORMAT_UNDEFINED};
 
         void Load(const void             *inData,
                   const VkExtent3D &inSize,

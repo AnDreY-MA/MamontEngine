@@ -8,20 +8,14 @@
 
 namespace MamontEngine
 {
-    MaterialManager* MaterialManager::s_Instance = nullptr;
-
-    MaterialManager::MaterialManager()
+    void MaterialManager::Init()
     {
         MaterialAllocator::Init();
         m_Materials.reserve(2 * 1024);
-
-        s_Instance = this;
     }
-    
-    MaterialManager::~MaterialManager()
+    void MaterialManager::Shutdown()
     {
         MaterialAllocator::Destroy();
-        s_Instance = nullptr;
     }
 
     void MaterialManager::SetupDefaults()
@@ -44,6 +38,7 @@ namespace MamontEngine
     std::shared_ptr<Material>
     MaterialManager::CreateMaterial(const EMaterialPass pass, const Material::MaterialConstants &data)
     {
+        std::lock_guard lock(m_Mutex);
         const auto newMaterial {std::shared_ptr<Material>(MaterialAllocator::AllocateMaterial(pass, data))};
 
         m_Materials.push_back(newMaterial);

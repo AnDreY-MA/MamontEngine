@@ -16,6 +16,11 @@ namespace MamontEngine
                             const DrawContext                          &inDrawContext,
                             const glm::mat4                            &viewproj) {};
 
+        virtual void Render(std::span<VkCommandBuffer>                  commandBuffers,
+                            std::pair<VkDescriptorSet, VkDescriptorSet> globalDescriptor,
+                            const DrawContext                          &inDrawContext,
+                            const glm::mat4                            &viewproj) {};
+
     protected:
         std::unique_ptr<PipelineData> m_Pipeline;
     };

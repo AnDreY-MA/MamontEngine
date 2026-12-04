@@ -2,6 +2,7 @@
 
 #include "Graphics/Pass/RenderPass.h"
 #include "Graphics/Frustum.h"
+#include "Core/JobSystem.h"
 
 namespace MamontEngine
 {
@@ -18,6 +19,10 @@ namespace MamontEngine
                             std::pair<VkDescriptorSet, VkDescriptorSet> globalDescriptor,
                             const DrawContext                         &inDrawContext,
                             const glm::mat4                           &viewproj) override;
+        virtual void  Render(std::span<VkCommandBuffer>                  commandBuffers,
+                            std::pair<VkDescriptorSet, VkDescriptorSet> globalDescriptor,
+                            const DrawContext                          &inDrawContext,
+                            const glm::mat4                            &viewproj) override;
 
 		void UpdateCascade(const Camera* inCamera, const glm::vec3& inLightDirection);
 
@@ -29,14 +34,14 @@ namespace MamontEngine
         }
 
 	private:
-        //ShadowCascades m_Cascades;
-
         std::array<Cascade, CASCADECOUNT> m_Cascade;
 
         std::array<VkImageView, CASCADECOUNT> m_CascadeImageViews;
         std::array<FrustumPlane, CASCADECOUNT> m_CascadeFrustumPlanes;
 
         VkImage m_CascadeImage{VK_NULL_HANDLE};
-        VkFormat m_CascadeFormat;
+
+        JobSystem::Context cascadeContext;
+
 	};
 }

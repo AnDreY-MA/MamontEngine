@@ -1,26 +1,28 @@
 #pragma once
 
-typedef std::chrono::time_point<std::chrono::high_resolution_clock> TimeStamp;
 
 namespace MamontEngine
 {
 	class TimeStep
 	{
     public:
-        explicit TimeStep();
-        ~TimeStep();
+        using Clock = std::chrono::steady_clock;
+
+        TimeStep();
+        ~TimeStep() = default;
 
         void Update();
 
-        inline double GetMillis() const { return m_Timestep; }
+        inline double GetMillis() const { return m_Timestep * 1000.0; }
 
-        inline double GetSeconds() const { return m_Timestep * 0.001; }
+        inline double GetSeconds() const { return m_Timestep; }
+
+        double GetElapsedSeconds() const { return m_Elapsed; } 
 
 	private:
-        double m_Timestep{0.0};
-        double m_LastTime{0.0};
-        double m_Elapsed{0.0};
+        Clock::time_point m_LastTime;
 
-		TimeStamp m_Start;
+        double m_Timestep{0.0};
+        double m_Elapsed{0.0};
 	};
 }

@@ -157,6 +157,7 @@ namespace MamontEngine
         VkCommandBufferBeginInfo cmdSecondaryBeginInfo = vkinit::command_buffer_begin_info(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
         cmdSecondaryBeginInfo.pInheritanceInfo         = &inheritanceInfo;
 
+        VK_CHECK(vkResetCommandBuffer(cmd, 0));
         VK_CHECK(vkBeginCommandBuffer(cmd, &cmdSecondaryBeginInfo));
 
         constexpr VkExtent2D extent       = {.width = SHADOWMAP_SIZE, .height = SHADOWMAP_SIZE};
@@ -234,6 +235,14 @@ namespace MamontEngine
         }
 
         VK_CHECK(vkEndCommandBuffer(cmd));
+    }
+
+    void PointShadowPass::Render(std::span<VkCommandBuffer>                  commandBuffers,
+                                 std::pair<VkDescriptorSet, VkDescriptorSet> globalDescriptor,
+                                 const DrawContext                          &inDrawContext,
+                                 const glm::mat4                            &viewproj)
+    {
+
     }
 
     void PointShadowPass::CreatePipeline(std::span<const VkDescriptorSetLayout> inDescriptorLaouts, VkFormat inImageFormat)

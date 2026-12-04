@@ -15,6 +15,7 @@ namespace MamontEngine
 {
     class Texture;
     struct DrawContext;
+    struct FrustumPlane;
 
     class Model : public Asset, public NonCopyable
 	{ 
@@ -27,7 +28,7 @@ namespace MamontEngine
 
         virtual void Load(std::string_view filePath) override;
         
-        void CollectDraws(DrawContext &inContext);
+        void CollectDraws(DrawContext &inContext, const FrustumPlane& inFrustumPlane);
 
         void UpdateTransform(const glm::mat4 &inTransform);
 

@@ -77,7 +77,8 @@ namespace
 
 namespace MamontEngine
 {
-    constexpr int MAX_RENDER_OBJECTS = 10000;
+    constexpr size_t RESERVE_RENDER_OBJECTS = 10000;
+
     SceneRenderer::SceneRenderer(const std::shared_ptr<Scene>             &inScene,
                                  const std::shared_ptr<CascadeShadowPass> &inDirectPass,
                                  const std::shared_ptr<SpotShadowPass>    &inSpotPass)
@@ -86,28 +87,12 @@ namespace MamontEngine
         m_EditorCamera = std::make_shared<Camera>();
         m_ActiveCamera = m_EditorCamera;
 
-        m_DrawContext.OpaqueSurfaces.reserve(MAX_RENDER_OBJECTS);
-        m_DrawContext.TransparentSurfaces.reserve(MAX_RENDER_OBJECTS / 2);
-
-        auto &registry = m_Scene->GetRegistry();
-        registry.on_construct<DirectionLightComponent>().connect<&SceneRenderer::OnDirectLightAdded>(*this);
-        registry.on_destroy<DirectionLightComponent>().connect<&SceneRenderer::OnDirectLightRemoved>(*this);
-        registry.on_construct<PointLightComponent>().connect<&SceneRenderer::OnPointLightAdded>(*this);
-        registry.on_destroy<PointLightComponent>().connect<&SceneRenderer::OnPointLightRemoved>(*this);
-        registry.on_construct<SpotLightComponent>().connect<&SceneRenderer::OnSpotLightAdded>(*this);
-        registry.on_destroy<SpotLightComponent>().connect<&SceneRenderer::OnSpotLightRemoved>(*this);
+        m_DrawContext.OpaqueSurfaces.reserve(RESERVE_RENDER_OBJECTS);
+        m_DrawContext.TransparentSurfaces.reserve(RESERVE_RENDER_OBJECTS / 2);
     }
 
     SceneRenderer::~SceneRenderer()
     {
-        auto &registry = m_Scene->GetRegistry();
-        registry.on_construct<DirectionLightComponent>().disconnect<&SceneRenderer::OnDirectLightAdded>(*this);
-        registry.on_destroy<DirectionLightComponent>().disconnect<&SceneRenderer::OnDirectLightRemoved>(*this);
-        registry.on_construct<PointLightComponent>().disconnect<&SceneRenderer::OnPointLightAdded>(*this);
-        registry.on_destroy<PointLightComponent>().disconnect<&SceneRenderer::OnPointLightRemoved>(*this);
-        registry.on_construct<SpotLightComponent>().disconnect<&SceneRenderer::OnSpotLightAdded>(*this);
-        registry.on_destroy<SpotLightComponent>().disconnect<&SceneRenderer::OnSpotLightRemoved>(*this);
-
         m_DrawContext.Clear();
     }
 
@@ -178,79 +163,79 @@ namespace MamontEngine
         // m_SceneData.NearPlane      = m_EditorCamera->GetNearClip();
         m_SceneData.FarPlane = m_EditorCamera->GetFarClip();
 
-        /*{
-            const auto &viewPointLight = sceneRegistry.view<const PointLightComponent>();
-            m_LightData.PointLightingCount                = viewPointLight.size();
-        }*/
-
-        if (m_LightData.HasDirectionLight)
         {
             const auto &viewDirectionLight = sceneRegistry.view<const DirectionLightComponent, const TransformComponent>();
+            m_LightData.HasDirectionLight  = viewDirectionLight.size_hint() > 0;
+            if (m_LightData.HasDirectionLight)
+            {
+                viewDirectionLight.each(
+                        [&](const DirectionLightComponent &ligth, const TransformComponent &transform)
+                        {
+                            m_LightData.DirectLight.Direction = transform.GetForwardVector();
+                            m_LightData.DirectLight.Color     = ligth.GetColor();
+                            auto shadowPass                   = m_DirectShadowPass.lock();
+                            m_LightData.Cascade               = shadowPass->GetCascades();
+                        });
+            }
 
-            viewDirectionLight.each(
-                    [&](const DirectionLightComponent &ligth, const TransformComponent &transform)
-                    {
-                        m_LightData.DirectLight.Direction = transform.GetForwardVector();
-                        m_LightData.DirectLight.Color     = ligth.GetColor();
-                        auto shadowPass                   = m_DirectShadowPass.lock();
-                        m_LightData.Cascade               = shadowPass->GetCascades();
-                    });
+            else
+            {
+                m_LightData.DirectLight.Color     = glm::vec3(0.3f, 0.3f, 0.3f);
+                m_LightData.DirectLight.Direction = glm::vec3(.0f);
+            }
         }
 
-        else
         {
-            m_LightData.DirectLight.Color     = glm::vec3(0.3f, 0.3f, 0.3f);
-            m_LightData.DirectLight.Direction = glm::vec3(.0f);
+            const auto &viewPointLight = sceneRegistry.view<const PointLightComponent, const TransformComponent>();
+            m_LightData.PointLightingCount = viewPointLight.size_hint();
+            if (m_LightData.PointLightingCount > 0)
+            {
+                uint32_t indexLight = 0;
+                viewPointLight.each(
+                        [&](const PointLightComponent &ligthComponent, const TransformComponent &transform)
+                        {
+                            auto &light       = m_LightData.PointLights[indexLight];
+                            light.Color       = ligthComponent.GetColor();
+                            light.Radius      = ligthComponent.GetRadius();
+                            light.Position    = transform.GetPosition();
+                            light.Attenuation = ligthComponent.GetAttenuation();
+                            ++indexLight;
+                        });
+            }
         }
 
-        if (m_LightData.PointLightingCount > 0)
         {
-            const auto &viewPointLight = sceneRegistry.view<const PointLightComponent, TransformComponent>();
+            const auto &viewSpotLight  = sceneRegistry.view<const SpotLightComponent, const TransformComponent>();
+            m_LightData.SpotLightCount = viewSpotLight.size_hint();
 
-            uint32_t indexLight = 0;
-            viewPointLight.each(
-                    [&](const PointLightComponent &ligthComponent, const TransformComponent &transform)
-                    {
-                        auto &light       = m_LightData.PointLights[indexLight];
-                        light.Color       = ligthComponent.GetColor();
-                        light.Radius      = ligthComponent.GetRadius();
-                        light.Position    = transform.GetPosition();
-                        light.Attenuation = ligthComponent.GetAttenuation();
-                        ++indexLight;
-                    });
+            if (m_LightData.SpotLightCount > 0)
+            {
+                auto spotPass = m_SpotShadowPass.lock();
+
+                uint32_t indexLight = 0;
+                viewSpotLight.each(
+                        [&](const SpotLightComponent &ligthComponent, const TransformComponent &transform)
+                        {
+                            auto &light      = m_LightData.SpotLights[indexLight];
+                            light.Position   = transform.GetPosition();
+                            light.Direction  = transform.GetForwardVector();
+                            light.Color      = ligthComponent.GetColor();
+                            light.Radius     = ligthComponent.Radius;
+                            light.InnerAngle = glm::radians(ligthComponent.InnerAngle);
+                            light.OuterAngle = glm::radians(ligthComponent.OuterAngle);
+                            ++indexLight;
+                        });
+                spotPass->UpdateLights(m_LightData);
+                m_LightData.SpotLightViewProj = spotPass->GetLightViewProj();
+            }
         }
-        const auto &viewSpotLight  = sceneRegistry.view<const SpotLightComponent, const TransformComponent>();
-        m_LightData.SpotLightCount = viewSpotLight.size_hint();
-
-        if (m_LightData.SpotLightCount > 0)
-        {
-            auto spotPass = m_SpotShadowPass.lock();
-
-            uint32_t indexLight = 0;
-            viewSpotLight.each(
-                    [&](const SpotLightComponent &ligthComponent, const TransformComponent &transform)
-                    {
-                        auto &light      = m_LightData.SpotLights[indexLight];
-                        light.Position   = transform.GetPosition();
-                        light.Direction  = transform.GetForwardVector();
-                        light.Color      = ligthComponent.GetColor();
-                        light.Radius     = ligthComponent.Radius;
-                        light.InnerAngle = glm::radians(ligthComponent.InnerAngle);
-                        light.OuterAngle = glm::radians(ligthComponent.OuterAngle);
-                        ++indexLight;
-                    });
-            spotPass->UpdateLights(m_LightData);
-            m_LightData.SpotLightViewProj = spotPass->GetLightViewProj();
-        }
-
-        JobSystem::Context ctxMesh;
 
         auto meshes = sceneRegistry.view<MeshComponent, TransformComponent>();
         for (auto &&[entity, meshComponent, transform] : meshes.each())
         {
             if (meshComponent.Mesh != nullptr)
             {
-                meshComponent.Mesh->CollectDraws(m_DrawContext);
+                meshComponent.Mesh->CollectDraws(m_DrawContext, m_ActiveCamera->GetFrustum());
 
                 if (meshComponent.Mesh->IsDirty || transform.IsDirty())
                 {
@@ -259,7 +244,6 @@ namespace MamontEngine
                 }
             }
         }
-
 
         static bool      stopPlane   = false;
         static glm::mat4 invViewProj = glm::mat4(1.f);
@@ -316,59 +300,6 @@ namespace MamontEngine
 
             DebugRenderer::Update();
         }
-    }
-
-    void SceneRenderer::OnDirectLightAdded(entt::registry &registry, entt::entity entity)
-    {
-        if (m_LightData.HasDirectionLight >= 1)
-        {
-            Log::Warn("OnDirectLightAdded: already have direct light");
-            return;
-        }
-
-        const auto directLightView = registry.view<DirectionLightComponent>();
-        Log::Info("OnDirectLightChanged, empty: {}", directLightView.size());
-
-        m_LightData.HasDirectionLight = 1;
-    }
-
-    void SceneRenderer::OnDirectLightRemoved(entt::registry &registry, entt::entity entity)
-    {
-        const auto directLightView = registry.view<DirectionLightComponent>();
-
-        m_LightData.HasDirectionLight = 0;
-    }
-
-    void SceneRenderer::OnPointLightAdded(entt::registry &registry, entt::entity entity)
-    {
-        if (m_LightData.PointLightingCount > MAX_POINT_LIGHT)
-        {
-            Log::Warn("OnPointLightAdded: point light more than constant MAX_POINT_LIGHT");
-            return;
-        }
-
-        m_LightData.PointLightingCount += 1;
-    }
-
-    void SceneRenderer::OnPointLightRemoved(entt::registry &registry, entt::entity entity)
-    {
-        m_LightData.PointLightingCount -= 0;
-    }
-
-    void SceneRenderer::OnSpotLightAdded(entt::registry &registry, entt::entity entity)
-    {
-        /*if (m_LightData.PointLightingCount > MAX_POINT_LIGHT)
-        {
-            Log::Warn("OnPointLightAdded: point light more than constant MAX_POINT_LIGHT");
-            return;
-        }*/
-
-        // m_LightData.SpotLightCount += 1;
-    }
-
-    void SceneRenderer::OnSpotLightRemoved(entt::registry &registry, entt::entity entity)
-    {
-        // m_LightData.SpotLightCount -= 0;
     }
 
 } // namespace MamontEngine

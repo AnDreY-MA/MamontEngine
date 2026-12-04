@@ -154,31 +154,26 @@ namespace MamontEngine
                 inContext.Counter.fetch_add(inCount, std::memory_order_relaxed);
             }
 
-            void CompleteJobs(Context& inContext, uint32_t inCount)
+            void CompleteJobs(Context &inContext, uint32_t inCount)
             {
                 assert(inCount > 0);
 
-                uint32_t previous = inContext.Counter.load(std::memory_order_relaxed);
-                
-                for (;;)
-                {
-                    if (previous < inCount)
-                    {
-                        assert(false && "Context counter underflow");
-                        break;
-                    }
+                std::scoped_lock lock(inContext.Mutex);
 
-                    if (inContext.Counter.compare_exchange_weak(
-                        previous, previous - inCount, std::memory_order_acq_rel, std::memory_order_relaxed))
-                    {
-                        break;
-                    }
+                const uint32_t previous = inContext.Counter.load(std::memory_order_relaxed);
+
+                if (previous < inCount)
+                {
+                    assert(false && "Context counter underflow");
+                    std::terminate();
                 }
 
-                if (previous != inCount)
-                    return;
+                inContext.Counter.store(previous - inCount, std::memory_order_release);
 
-                inContext.Cv.notify_all();
+                if (previous == inCount)
+                {
+                    inContext.Cv.notify_all();
+                }
             }
 
             void CompleteJob(Context& inContext)
@@ -235,16 +230,6 @@ namespace MamontEngine
 
                 if (TryStealJob(startIndex))
                     return true;
-                /*for (uint32_t i = 0; i < NumThread; ++i)
-                {
-                    Job job;
-                    const uint32_t queueIndex = (startIndex + i) % NumThread;
-                    if (auto &queue = ThreadQueues[queueIndex]; queue && queue->PopFront(job))
-                    {
-                        Execute(job);
-                        return true;
-                    }
-                }*/
 
                 return false;
             }
@@ -272,20 +257,19 @@ namespace MamontEngine
 
             void Submit(Job inJob)
             {
+                std::scoped_lock lk(WakeMutex);
+
+                if (!Alive.load(std::memory_order_acquire))
                 {
-                    std::scoped_lock lk(WakeMutex);
-
-                    if (!Alive.load(std::memory_order_acquire))
-                    {
-                        throw std::runtime_error("JobSystem is shutdowned");
-                    }
-
-                    const uint32_t queueIndex = NextQueue.fetch_add(1, std::memory_order_relaxed) % NumThread;
-
-                    ThreadQueues[queueIndex]->PushBack(std::move(inJob));
+                    throw std::runtime_error("JobSystem is shutdowned");
                 }
 
+                const uint32_t queueIndex = NextQueue.fetch_add(1, std::memory_order_relaxed) % NumThread;
+
+                ThreadQueues[queueIndex]->PushBack(std::move(inJob));
+
                 WakeCondition.notify_one();
+
             }
         };
         static State* s_State = nullptr;
@@ -391,7 +375,6 @@ namespace MamontEngine
                 std::scoped_lock lock(inContext.Mutex);
                 if (inContext.GetState() == Context::EState::Idle)
                 {
-                    //fmt::println("Context already in Idle");
                     return;
                 }
 
@@ -402,7 +385,7 @@ namespace MamontEngine
                     throw std::logic_error("Context is already being waited");
                 }
 
-                inContext.m_State == Context::EState::Wait;
+                inContext.m_State = Context::EState::Wait;
             }
 
             while (IsBusy(inContext))
@@ -411,7 +394,9 @@ namespace MamontEngine
                     continue;
 
                 std::unique_lock lock(inContext.Mutex);
-                inContext.Cv.wait(lock, [&] { return inContext.Counter.load(std::memory_order_acquire) == 0; });
+                inContext.Cv.wait(lock, [&] { 
+                    return inContext.Counter.load(std::memory_order_acquire) == 0; 
+                });
             }
 
             {

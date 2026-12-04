@@ -1,43 +1,20 @@
 #include "TimeStep.h"
 
-namespace
-{
-    double Duration(TimeStamp start, TimeStamp end, double timeResolution = 1.0)
-    {
-        return std::chrono::duration_cast<std::chrono::duration<double>>(end - start).count() * timeResolution;
-    }
-
-    double GetElapsed(TimeStamp start, double timeResolution = 1.0)
-    {
-        return Duration(start, std::chrono::steady_clock::now(), timeResolution);
-    }
-}
-
 namespace MamontEngine
 {
     TimeStep::TimeStep()
+        : m_LastTime(Clock::now())
     {
-        m_Start = std::chrono::steady_clock::now();
-    }
-
-    TimeStep::~TimeStep()
-    {
-
     }
 
     void TimeStep::Update()
     {
-        double currentTime = GetElapsed(m_Start);
-        double maxFrameTime = -1.0;
-        double dt           = currentTime - m_LastTime;
+        const auto currentTime  = Clock::now();
+        constexpr double maxDeltaTime{0.1};
+        
+        const auto deltaTime = std::chrono::duration<double>(currentTime - m_LastTime).count();
 
-        while (dt < maxFrameTime)
-        {
-            currentTime = GetElapsed(m_Start);
-            dt = currentTime - m_LastTime;
-        }
-
-        m_Timestep = currentTime - m_LastTime;
+        m_Timestep = std::min(deltaTime, maxDeltaTime);
         m_LastTime = currentTime;
         m_Elapsed += m_Timestep;
     }

@@ -69,16 +69,6 @@ namespace MamontEngine
         inline uint32_t GetDrawObjectCount() const { return m_DrawObjectCount; }
 
     private:
-        void OnDirectLightAdded(entt::registry &registry, entt::entity entity);
-        void OnDirectLightRemoved(entt::registry &registry, entt::entity entity);
-
-        void OnPointLightAdded(entt::registry &registry, entt::entity entity);
-        void OnPointLightRemoved(entt::registry &registry, entt::entity entity);
-        
-        void OnSpotLightAdded(entt::registry &registry, entt::entity entity);
-        void OnSpotLightRemoved(entt::registry &registry, entt::entity entity);
-
-    private:
         std::shared_ptr<Scene>     m_Scene;
 
         std::shared_ptr<Camera>    m_EditorCamera;

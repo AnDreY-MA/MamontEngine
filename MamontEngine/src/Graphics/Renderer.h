@@ -27,6 +27,7 @@ namespace MamontEngine
     struct RenderStats
     {
         float FrameTime{0.f};
+        float RenderTime{0.f};
         float SceneUpdateTime{0.f};
         float MeshDrawTime{0.f};
         float ShadowsDrawTime{0.f};
@@ -71,7 +72,7 @@ namespace MamontEngine
     private:
         void DrawMain(VkCommandBuffer inCmd);
 
-        void RenderShadows(VkCommandBuffer inCmd);
+        void RenderShadows(std::vector<VkCommandBuffer>& outCommandBuffers);
 
         void UpdateUniformBuffers();
 
@@ -91,6 +92,8 @@ namespace MamontEngine
         std::shared_ptr<SpotShadowPass>    m_SpotShadowPass;
         std::unique_ptr<PickPass>        m_PickPass;
         std::unique_ptr<SkyPass>         m_SkyPass;
+
+        JobSystem::Context m_ContextPasses;
 
         VkExtent2D m_DrawExtent;
         float      m_RenderScale{1.f};

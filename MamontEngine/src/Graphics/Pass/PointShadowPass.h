@@ -19,6 +19,11 @@ namespace MamontEngine
                             const DrawContext                          &inDrawContext,
                             const glm::mat4                            &viewproj) override;
 
+        virtual void Render(std::span<VkCommandBuffer>                  commandBuffers,
+                            std::pair<VkDescriptorSet, VkDescriptorSet> globalDescriptor,
+                            const DrawContext                          &inDrawContext,
+                            const glm::mat4                            &viewproj) override;
+
         void CreatePipeline(std::span<const VkDescriptorSetLayout> inDescriptorLaouts, VkFormat inImageFormat);
 
         void UpdateLights(const Camera* inCamera, const LightData& inLightData);

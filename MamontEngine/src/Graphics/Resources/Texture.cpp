@@ -15,6 +15,7 @@
 #include "fastgltf/types.hpp"
 #include "glm/ext/scalar_constants.hpp"
 #include "ktx.h"
+#include "ktxvulkan.h"
 #include "stb_image.h"
 #include "vulkan/vulkan_core.h"
 
@@ -38,9 +39,6 @@ namespace MamontEngine
     {
         const size_t    dataSize     = inSize.depth * inSize.width * inSize.height * 4;
         AllocatedBuffer uploadbuffer = CreateStagingBuffer(dataSize);
-
-        
-
 
         memcpy(uploadbuffer.Info.pMappedData, inData, dataSize);
 
@@ -86,7 +84,7 @@ namespace MamontEngine
             return;
         }
 
-        if (Sampler != VK_NULL_HANDLE && Sampler != TextureManager::GetInstance().GetDefaultSampler())
+        if (Sampler != VK_NULL_HANDLE)
         {
             vkDestroySampler(device, Sampler, nullptr);
             Sampler = VK_NULL_HANDLE;
@@ -1337,14 +1335,38 @@ namespace MamontEngine
                             std::visit(fastgltf::visitor{[](auto &arg) {},
                                                          [&](const fastgltf::sources::Array &array)
                                                          {
+                                                             const auto    *dataPtr         = array.bytes.data() + bufferView.byteOffset;
+                                                             const size_t   dataSize        = bufferView.byteLength;
+                                                             ktxTexture   *ktxTextureImage = nullptr;
+                                                             const auto     ktxBytes        = reinterpret_cast<const ktx_uint8_t *>(dataPtr);
+                                                             KTX_error_code result          = ktxTexture_CreateFromMemory(
+                                                                     ktxBytes,
+                                                                     dataSize,
+                                                                     KTX_TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT | KTX_TEXTURE_CREATE_CHECK_GLTF_BASISU_BIT,
+                                                                     &ktxTextureImage);
+                                                             if (result == KTX_SUCCESS && ktxTextureImage)
+                                                             {
+                                                                 ME_LOG(LogTexture, Info, "Load KTX TEXTURE SUCCESS");
+                                                             }
+                                                             else
+                                                             {
+                                                                 ME_LOG(LogTexture,
+                                                                        Warning,
+                                                                        "Load KTX TEXTURE IS NOT SUCCESS, error code: {}",
+                                                                        (uint32_t)result);
+                                                             }
+
                                                              const auto *bytes = reinterpret_cast<const stbi_uc *>(array.bytes.data());
 
-                                                             unsigned char *data = stbi_load_from_memory(bytes + bufferView.byteOffset,
-                                                                                                         static_cast<int>(bufferView.byteLength),
-                                                                                                         &width,
-                                                                                                         &height,
-                                                                                                         &nrChannels,
-                                                                                                         4);
+                                                             unsigned char *data            = stbi_load_from_memory(bytes + bufferView.byteOffset,
+                                                                                                                    static_cast<int>(array.bytes.size()),
+                                                                                                                    &width,
+                                                                                                                    &height,
+                                                                                                                    &nrChannels,
+                                                                                                                    4);
+                                                             
+                                                             
+
                                                              if (data)
                                                              {
                                                                  const VkExtent3D imagesize{.width  = static_cast<uint32_t>(width),
@@ -1358,11 +1380,17 @@ namespace MamontEngine
                                                                                   sampler);
 
                                                                  stbi_image_free(data);
-
                                                              }
-                                                             ME_LOG(LogTexture, Info, "BufferView, array size: {}", array.bytes.size());
+
+                                                             if (ktxTextureImage)
+                                                             {
+                                                                 ktxTexture_Destroy(reinterpret_cast<ktxTexture*>(ktxTextureImage));
+                                                             }
+
                                                          }},
                                        buffer.data);
+                        },
+                        [&](const fastgltf::sources::ByteView &byte) { ME_LOG(LogTexture, Info, "Load Texture byte");
                         },
                 },
                 image.data);
@@ -1370,6 +1398,8 @@ namespace MamontEngine
         if (newTexture->Image == VK_NULL_HANDLE)
         {
             Log::Warn("newTexture.Image is NULL");
+            delete newTexture;
+            return nullptr;
         }
 
         return newTexture;

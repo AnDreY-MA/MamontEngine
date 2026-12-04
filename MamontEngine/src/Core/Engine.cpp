@@ -21,6 +21,10 @@
 
 #include "Asset/AssetManager.h"
 
+static double Smoot(double value, double newValue, double alpha = 0.1)
+{
+    return value * (1.0 - alpha) + newValue * alpha;
+}
 
 namespace MamontEngine
 {
@@ -64,8 +68,8 @@ namespace MamontEngine
         m_Scene      = std::make_shared<Scene>();
 
         JobSystem::Context contextJobs;
-        JobSystem::Execute(contextJobs, [this](auto args) { 
-            m_MaterialManager = std::make_unique<MaterialManager>();
+        JobSystem::Execute(contextJobs, [](auto args) { 
+            MaterialManager::Get().Init();
         });
 
         JobSystem::Execute(contextJobs, [this](auto args)
@@ -100,16 +104,10 @@ namespace MamontEngine
 
         while (!m_Window->IsRequestQuit())
         {
-            const auto deltaTime = ImGui::GetIO().DeltaTime;
-
-            {
-                m_TimeStep->Update();
-
-                ImGuiIO &io = ImGui::GetIO();
-                io.DeltaTime = (float)m_TimeStep->GetSeconds();
-
-                const auto frameTime = m_TimeStep->GetMillis();
-            }
+            m_TimeStep->Update();
+            const auto deltaTime = static_cast<float>(m_TimeStep->GetSeconds());
+            ImGuiIO   &io        = ImGui::GetIO();
+            io.DeltaTime         = deltaTime;
 
             InputSystem::Get().NewFrame();
 
@@ -123,7 +121,6 @@ namespace MamontEngine
 
             if (m_ContextDevice->IsResizeRequest())
             {
-                Log::Info("Resized");
                 m_ContextDevice->ResizeSwapchain(m_Window->Resize());
             }
             else
@@ -134,7 +131,6 @@ namespace MamontEngine
 
                 m_Renderer->Render();
             }
-
         }
     }
 
@@ -156,7 +152,8 @@ namespace MamontEngine
             
             m_Renderer.reset();
 
-            m_MaterialManager.reset();
+            MaterialManager::Get().Shutdown();
+
             TextureManager::GetInstance().Shutdown();
 
             m_MainDeletionQueue.Flush();
@@ -211,4 +208,3 @@ namespace MamontEngine
         return *m_AudioSystem.get();
     }
 } // namespace MamontEngine
-

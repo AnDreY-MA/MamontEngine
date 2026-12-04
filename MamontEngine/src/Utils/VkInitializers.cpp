@@ -17,13 +17,13 @@ VkCommandPoolCreateInfo MamontEngine::vkinit::command_pool_create_info(uint32_t 
 VkCommandBufferAllocateInfo
 MamontEngine::vkinit::command_buffer_allocate_info(VkCommandPool pool, uint32_t count /*= 1*/, VkCommandBufferLevel level /*= VK_COMMAND_BUFFER_LEVEL_PRIMARY*/)
 {
-    VkCommandBufferAllocateInfo info = {};
-    info.sType                       = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-    info.pNext                       = nullptr;
-
-    info.commandPool        = pool;
-    info.commandBufferCount = count;
-    info.level              = level;
+    const VkCommandBufferAllocateInfo info = {
+        .sType                       = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+        .pNext                       = nullptr,
+        .commandPool        = pool,
+        .level       = level,
+        .commandBufferCount = count,
+    };
     return info;
 }
 //< init_cmd

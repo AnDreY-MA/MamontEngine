@@ -1,5 +1,6 @@
 ﻿#include "Log.h"
 #include <vadefs.h>
+#include <print>
 namespace MamontEngine
 {
     Log *Log::s_Instance = nullptr;
@@ -47,6 +48,7 @@ namespace MamontEngine
                 m_Levels.push_back(inLevel);
             }
         }
+        std::println("{}", withNewline);
     }
 
     ImGuiTextBuffer &Log::GetTextBuffer()

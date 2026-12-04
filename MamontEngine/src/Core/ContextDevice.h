@@ -97,6 +97,8 @@ namespace MamontEngine
         VkDescriptorSetLayout BindlessDescriptorLayout{VK_NULL_HANDLE};
         VkDescriptorSet  BindlessDescritporSet{VK_NULL_HANDLE};
 
+        VkQueryPool QueryPool{VK_NULL_HANDLE};
+
         FuncFrameQueue Deletions;
 
         void            InitDescriptors();

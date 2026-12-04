@@ -8,15 +8,6 @@
 
 namespace MamontEngine
 {
-    static bool SDLCALL CloseWindowEvent(void*, SDL_Event* event)
-    {
-      /*  Log::Info("Call CloseWindowEvent");
-
-        std::printf("Call CloseWindowEvent: %u\n", event->type);*/
-
-        return true;
-    }
-
     WindowCore::WindowCore()
     {
         Init();
@@ -39,16 +30,12 @@ namespace MamontEngine
         SDL_SetWindowPosition(m_Window, pos, pos);
         SDL_SetWindowSurfaceVSync(m_Window, false);
 
-        SDL_AddEventWatch(CloseWindowEvent, nullptr);
-
         m_OsMessagesCallbacks.reserve(3);
         m_MessagesUserData.reserve(3);
     }
 
     void WindowCore::Close()
     {
-        SDL_RemoveEventWatch(CloseWindowEvent, nullptr);
-
         SDL_DestroyWindow(m_Window);
     }
 

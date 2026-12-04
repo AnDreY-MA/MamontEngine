@@ -83,6 +83,7 @@ namespace MamontEngine
         struct Stats
         {
             double FrameTime{0.0};
+            double FPS{0.f};
         };
 
         inline const Stats &GetEngineStats() const { return m_Stats; }
@@ -103,7 +104,6 @@ namespace MamontEngine
         std::shared_ptr<ImGuiLayer>    m_GuiLayer;
         std::unique_ptr<Log>           m_Log;
         std::unique_ptr<ScriptSystem>  m_ScriptSystem;
-        std::unique_ptr<MaterialManager> m_MaterialManager;
         std::unique_ptr<InputSystem>     m_InputSystem;
 
         std::unique_ptr<AudioSystem> m_AudioSystem;

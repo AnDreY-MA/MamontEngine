@@ -1,18 +1,23 @@
 #pragma once
 
 #include "Material.h"
+#include <mutex>
 
 namespace MamontEngine
 {
 	class MaterialManager
 	{
     public:
-        explicit MaterialManager();
-        ~MaterialManager();
+        void Init();
+        void Shutdown();
 
 		void SetupDefaults();
 
-		static MaterialManager *Get() { return s_Instance; }
+		static MaterialManager& Get()
+        {
+            static MaterialManager instance;
+            return instance;
+        }
 
 		std::shared_ptr<Material>
         CreateMaterial(const EMaterialPass pass, const Material::MaterialConstants &data);
@@ -20,7 +25,7 @@ namespace MamontEngine
 	private:
         std::vector<std::shared_ptr<Material>> m_Materials;
 
-		static MaterialManager *s_Instance;
+		std::mutex m_Mutex;
 	};
 
 	Material *CreateWhiteMaterial();

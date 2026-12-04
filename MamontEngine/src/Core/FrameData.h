@@ -41,9 +41,17 @@ namespace MamontEngine
         VkCommandBuffer MainCommandBuffer{VK_NULL_HANDLE};
 
         // Secondory 
+        std::array<VkCommandPool, CASCADECOUNT>   CascadeShadowPools;
+        std::array<VkCommandBuffer, CASCADECOUNT> CascadeShadowCmdBuffers;
+
+        VkCommandPool PointShadowPool;
+        VkCommandBuffer PointShadowCmdBuffer;
+
+        VkCommandPool SpotShadowPool;
+        VkCommandBuffer SpotShadowCmdBuffer;
+
         VkCommandBuffer UICommandBuffer{VK_NULL_HANDLE};
         VkCommandBuffer BackgroundBuffer{VK_NULL_HANDLE};
-        VkCommandBuffer ShadowCommandBuffer{VK_NULL_HANDLE};
 
         FuncFrameQueue               FrameQueue;
         DescriptorAllocatorGrowable FrameDescriptors;

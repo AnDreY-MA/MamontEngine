@@ -19,7 +19,7 @@ namespace MamontEngine
         const std::string cubePath = DEFAULT_ASSETS_DIRECTORY + "cube.glb";
 
         m_Skybox = std::make_unique<Model>(0, cubePath);
-        m_Skybox->CollectDraws(m_SkyboxContext);
+        m_Skybox->CollectDraws(m_SkyboxContext, {});
 
         const RenderObject   &object        = m_SkyboxContext.OpaqueSurfaces[0];
         const VkDeviceAddress vertexAddress = object.VertexAddress;
@@ -99,6 +99,18 @@ namespace MamontEngine
     {
         PROFILE_FUNCTION();
 
+        /*constexpr VkCommandBufferInheritanceInfo inheritanceInfo = {
+                .sType       = VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_INFO,
+                .pNext       = nullptr,
+                .renderPass  = VK_NULL_HANDLE,
+                .subpass     = 0,
+                .framebuffer = VK_NULL_HANDLE,
+        };
+
+        const VkCommandBufferBeginInfo bi = vkinit::command_buffer_begin_info(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, &inheritanceInfo);
+        VK_CHECK(vkResetCommandBuffer(cmd, 0));
+        VK_CHECK(vkBeginCommandBuffer(cmd, &bi));*/
+
         const RenderObject &object = m_SkyboxContext.OpaqueSurfaces[0];
 
         const auto &sceneBuffer = MEngine::Get().GetContextDevice().GetCurrentFrame().SceneDataBuffer;
@@ -109,7 +121,6 @@ namespace MamontEngine
         colorAttachment.loadOp                          = VK_ATTACHMENT_LOAD_OP_LOAD;
         colorAttachment.storeOp                         = VK_ATTACHMENT_STORE_OP_STORE;
         VkRenderingAttachmentInfo depthAttachment = vkinit::depth_attachment_info(inDepthImage.ImageView, VK_ATTACHMENT_LOAD_OP_CLEAR, 1.f);
-        depthAttachment.loadOp                          = VK_ATTACHMENT_LOAD_OP_LOAD;
         depthAttachment.storeOp                         = VK_ATTACHMENT_STORE_OP_STORE;
         const VkExtent2D                extent          = {inDrawImage.ImageExtent.width, inDrawImage.ImageExtent.height};
         const VkRenderingInfo           renderInfo      = vkinit::rendering_info(extent, &colorAttachment, &depthAttachment);
@@ -145,5 +156,7 @@ namespace MamontEngine
         vkCmdDrawIndexed(cmd, object.IndexCount, 1, object.FirstIndex, 0, 0);
 
         vkCmdEndRendering(cmd);
+        //VK_CHECK(vkEndCommandBuffer(cmd));
+
     }
 } // namespace MamontEngine

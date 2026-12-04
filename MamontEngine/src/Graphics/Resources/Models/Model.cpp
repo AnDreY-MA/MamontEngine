@@ -5,6 +5,7 @@
 #include "Core/Engine.h"
 #include "Core/Log.h"
 #include "Core/ContextDevice.h"
+#include "Core/TimeStep.h"
 
 #include "Utils/Utilities.h"
 
@@ -18,6 +19,7 @@
 #include "Graphics/Resources/Texture.h"
 #include "Graphics/Vulkan/Allocator.h"
 #include "Graphics/RenderData.h"
+#include "Graphics/Frustum.h"
 
 #include <fastgltf/core.hpp>
 #include <fastgltf/types.hpp>
@@ -30,46 +32,6 @@
 #include "Asset/AssetManager.h"
 
 DEFINE_LOG_CATEGORY(LogModel);
-
-namespace
-{
-    using namespace MamontEngine;
-
-    VkFilter extract_filter(fastgltf::Filter filter)
-    {
-        switch (filter)
-        {
-                // nearest samplers
-            case fastgltf::Filter::Nearest:
-            case fastgltf::Filter::NearestMipMapNearest:
-            case fastgltf::Filter::NearestMipMapLinear:
-                return VK_FILTER_NEAREST;
-
-                // linear samplers
-            case fastgltf::Filter::Linear:
-            case fastgltf::Filter::LinearMipMapNearest:
-            case fastgltf::Filter::LinearMipMapLinear:
-            default:
-                return VK_FILTER_LINEAR;
-        }
-    }
-
-    VkSamplerMipmapMode extract_mipmap_mode(fastgltf::Filter filter)
-    {
-        switch (filter)
-        {
-            case fastgltf::Filter::NearestMipMapNearest:
-            case fastgltf::Filter::LinearMipMapNearest:
-                return VK_SAMPLER_MIPMAP_MODE_NEAREST;
-
-            case fastgltf::Filter::NearestMipMapLinear:
-            case fastgltf::Filter::LinearMipMapLinear:
-            default:
-                return VK_SAMPLER_MIPMAP_MODE_LINEAR;
-        }
-    }
-
-} // namespace
 
 namespace MamontEngine
 {
@@ -126,11 +88,9 @@ namespace MamontEngine
         m_Materials.clear();
 
         m_Meshes.clear();
-
-        
     }
 
-    void Model::CollectDraws(DrawContext &inContext)
+    void Model::CollectDraws(DrawContext &inContext, const FrustumPlane &inFrustumPlane)
     {
         for (const auto &material : m_Materials)
         {
@@ -143,17 +103,21 @@ namespace MamontEngine
         }
 
         std::function<void(const Node&, DrawContext&)> collect = 
-            ([&collect, this](const Node& node, DrawContext &inContext)
+            ([this, &collect, inFrustumPlane](const Node& node, DrawContext &inContext)
         {
-             const auto& currentMesh = m_Meshes[node.MeshIndex];
+            const auto& currentMesh = m_Meshes[node.MeshIndex];
             if (!currentMesh)
                     return;
 
             const glm::mat4 nodeMatrix = node.CurrentMatrix;
 
+
             for (const auto &primitive : currentMesh->Primitives)
             {
                 if (!primitive || !m_Materials[primitive->MaterialIndex])
+                    continue;
+
+                if (!IsNodeVisible(inFrustumPlane, nodeMatrix, primitive->Bounds))
                     continue;
 
                 const auto        &material = m_Materials[primitive->MaterialIndex];
@@ -225,16 +189,16 @@ namespace MamontEngine
 
         Log::Info("Model, Loading file: {}", filePath);
 
-
-        constexpr auto supportedExtensions = fastgltf::Extensions::KHR_mesh_quantization | fastgltf::Extensions::KHR_texture_transform |
-                                             fastgltf::Extensions::KHR_materials_variants;
+        constexpr auto supportedExtensions = fastgltf::Extensions::KHR_texture_transform | fastgltf::Extensions::KHR_texture_basisu |
+                                             fastgltf::Extensions::KHR_mesh_quantization | 
+                                             fastgltf::Extensions::KHR_materials_variants |
+                                             fastgltf::Extensions::EXT_meshopt_compression;
 
 
         fastgltf::Parser parser(supportedExtensions);
 
         constexpr auto gltfOptions = fastgltf::Options::AllowDouble | fastgltf::Options::LoadExternalBuffers | fastgltf::Options::LoadExternalImages |
                                      fastgltf::Options::GenerateMeshIndices;
-
         
 
         const std::filesystem::path path = std::string{filePath};
@@ -273,31 +237,38 @@ namespace MamontEngine
     void Model::LoadImages(const fastgltf::Asset &asset)
     {
         m_Textures.clear();
-        m_Textures.reserve(asset.textures.size());
+        m_Textures.resize(asset.textures.size());
+        TimeStep timer{};
 
-        const auto loadTexture = [&](uint32_t i) {
-            const auto &textureGltf = asset.textures[i];
-                const auto &image   = asset.images[textureGltf.imageIndex.value()];
-                const auto  texture = std::shared_ptr<Texture>(CreateTextureFromGltf(asset, textureGltf));
-            };
+        JobSystem::Context texContext;
 
-        for (const auto &textureGltf : asset.textures)
+        for (size_t i = 0; i < asset.textures.size(); ++i)
         {
-            const auto &image   = asset.images[textureGltf.imageIndex.value()];
-            const auto  texture      = std::shared_ptr<Texture>(CreateTextureFromGltf(asset, textureGltf));
+            const auto &textureGltf = asset.textures[i];
 
-            if (texture)
-            {
-                m_Textures.push_back(std::move(texture));
+            JobSystem::Execute(texContext,
+                               [i, textureGltf, &asset, this](const JobSystem::JobDispatchArgs &args)
+                               {
+                                   const auto &image   = asset.images[textureGltf.imageIndex.value()];
+                                   const auto  texture = std::shared_ptr<Texture>(CreateTextureFromGltf(asset, textureGltf));
 
-                ME_LOG(LogModel, Info, "Loaded texture: {}, size: {}", image.name, texture->Info.size);
-            }
-            else
-            {
-                ME_LOG(LogModel, Error, "Failed to load image : {}", image.name);
-            }
+                                   if (texture)
+                                   {
+                                       m_Textures[i] = std::move(texture);
+
+                                       ME_LOG(LogModel, Info, "Loaded texture: {}, size: {}", image.name, texture->Info.size);
+                                   }
+                                   else
+                                   {
+                                       ME_LOG(LogModel, Error, "Failed to load image : {}", image.name);
+                                   }
+                               });
         }
-        }
+
+        JobSystem::Wait(texContext);
+        timer.Update();
+        ME_LOG(LogModel, Info, "Textures loaded: {}", timer.GetMillis());
+    }
 
     void Model::LoadMaterials(const fastgltf::Asset &inFileAsset)
     {
@@ -316,7 +287,7 @@ namespace MamontEngine
 
             if (textureIndex >= inFileAsset.textures.size())
             {
-                fmt::println("glTF texture index is out of range: {}", textureIndex);
+                ME_LOG(LogModel, Warning, "glTF texture index is out of range: {}", textureIndex);
                 return {};
             }
 
@@ -324,7 +295,7 @@ namespace MamontEngine
 
             if (!texture.imageIndex.has_value())
             {
-                fmt::println("glTF texture has no image index: {}", textureIndex);
+                ME_LOG(LogModel, Warning, "glTF texture has no image index: {}", textureIndex);
                 return {};
             }
 
@@ -332,7 +303,7 @@ namespace MamontEngine
 
             if (imageIndex >= m_Textures.size())
             {
-                fmt::println("Loaded image index is out of range: {}", imageIndex);
+                ME_LOG(LogModel, Warning, "Loaded image index is out of range: {}", imageIndex);
                 return {};
             }
 
@@ -407,7 +378,7 @@ namespace MamontEngine
                 }
             }
 
-            auto newMat  = std::shared_ptr<Material>(MaterialManager::Get()->CreateMaterial(passType, constants));
+            auto newMat  = std::shared_ptr<Material>(MaterialManager::Get().CreateMaterial(passType, constants));
             newMat->Name = mat.name;
             m_Materials.push_back(newMat);
         }
@@ -633,8 +604,6 @@ namespace MamontEngine
             }
             m_Meshes.push_back(std::move(newmesh));
         }
-
-        //OptimizeMesh(indices, vertices);
 
         glm::vec3 minpos = vertices[0].Position;
         glm::vec3 maxpos = vertices[0].Position;

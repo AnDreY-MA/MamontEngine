@@ -10,7 +10,7 @@ namespace MamontEngine
     constexpr const size_t   CASCADECOUNT = 4;
     constexpr const uint32_t SHADOWMAP_SIZE{1024};
 
-    constexpr size_t         FRAME_OVERLAP = 3;
+    constexpr size_t         FRAME_OVERLAP = 2;
     constexpr uint32_t       SHADOW_FACE_NUM{6};
     constexpr uint32_t       MAX_POINT_LIGHT{8};
     constexpr uint32_t       MAX_SPOT_LIGHT{8};

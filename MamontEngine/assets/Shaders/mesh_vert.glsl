@@ -28,14 +28,4 @@ void main()
 
   gl_Position = PushConstants.sceneData.viewproj * worldPosition;
 
-/*  const mat4 viewSpotLight = PushConstants.sceneData.SpotLightViewProj[0];
-
-  if(gl_VertexIndex == 0)
-	{
-		debugPrintfEXT("gl_Position: %v4f", viewSpotLight[0]);
-		debugPrintfEXT("gl_Position: %v4f", viewSpotLight[1]);
-		debugPrintfEXT("gl_Position: %v4f", viewSpotLight[2]);
-		debugPrintfEXT("gl_Position: %v4f", viewSpotLight[3]);
-	}
-	*/
 }

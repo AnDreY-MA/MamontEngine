@@ -104,7 +104,9 @@ namespace MamontEngine
 
     void Renderer::Render()
     {
-        PROFILE_ZONE("Renderer::Render");
+        PROFILE_FUNCTION();
+
+        TimeStep timer{};
 
         if (!m_DeviceContext.BeginFrame())
         {
@@ -125,24 +127,33 @@ namespace MamontEngine
         const VkCommandBufferBeginInfo cmdBeginInfo = vkinit::command_buffer_begin_info(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
         VK_CHECK(vkBeginCommandBuffer(cmd, &cmdBeginInfo));
 
-        VkUtil::PipelineBarrier(cmd, m_DeviceContext.DrawImage.Image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        VkUtil::PipelineBarrier(cmd, m_DeviceContext.DrawImage.Image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         VkUtil::transition_image(
                 cmd, m_DeviceContext.DepthImage.Image, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
 
+        VkCommandBuffer skyCommandBuffer = currentFrame.BackgroundBuffer;
         m_SkyPass->Render(cmd, currentFrame.GlobalDescriptor, m_DeviceContext.DrawImage, m_DeviceContext.DepthImage);
+
+        bool executeShadows{false};
+
+        std::vector<VkCommandBuffer> secondaryBuffers;
 
         if (const auto &lightData = m_SceneRenderer->GetLightData();
             lightData.HasDirectionLight || lightData.PointLightingCount > 0 || lightData.SpotLightCount > 0)
         {
-            VkCommandBuffer shadowCommandBuffer = currentFrame.ShadowCommandBuffer;
+            JobSystem::Execute(m_ContextPasses,
+                               [this, currentFrame, &secondaryBuffers](const JobSystem::JobDispatchArgs &args)
+                {
+                    VkCommandBuffer shadowCommandBuffer = currentFrame.CascadeShadowCmdBuffers[0];
 
-            RenderShadows(shadowCommandBuffer);
-            vkCmdExecuteCommands(cmd, 1, &shadowCommandBuffer);
+                    RenderShadows(secondaryBuffers);
+                });
+            executeShadows = true;
         }
 
         DrawMain(cmd);
 
-        VkUtil::PipelineBarrier(cmd, m_DeviceContext.DrawImage.Image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        VkUtil::PipelineBarrier(cmd, m_DeviceContext.DrawImage.Image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
         VkUtil::transition_image(
                 cmd, m_DeviceContext.DepthImage.Image, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
 
@@ -160,19 +171,31 @@ namespace MamontEngine
         VkUtil::PipelineBarrier(cmd, m_DeviceContext.DrawImage.Image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
         VkCommandBuffer uiCommandBuffer = currentFrame.UICommandBuffer;
-        m_ImGuiRenderer->Draw(uiCommandBuffer, m_DeviceContext.Swapchain.GetImageView(swapchainImageIndex), m_DrawExtent);
 
-        // End ImGui
+        JobSystem::Execute(m_ContextPasses,
+                           [this, uiCommandBuffer, swapchainImageIndex](const JobSystem::JobDispatchArgs &args)
+            {
+                m_ImGuiRenderer->Draw(uiCommandBuffer, m_DeviceContext.Swapchain.GetImageView(swapchainImageIndex), m_DrawExtent);
+            });
 
-        vkCmdExecuteCommands(cmd, 1, &uiCommandBuffer);
+        JobSystem::Wait(m_ContextPasses);
+
+        secondaryBuffers.push_back(uiCommandBuffer);
+
+        //vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, m_DeviceContext.QueryPool, 0);
+        vkCmdExecuteCommands(cmd, static_cast<uint32_t>(secondaryBuffers.size()), secondaryBuffers.data());
+        //vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, m_DeviceContext.QueryPool, 1);
+
         VkUtil::PipelineBarrier(cmd, m_DeviceContext.DrawImage.Image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
         VkUtil::PipelineBarrier(cmd, currentSwapchainImage, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
-
-
         VK_CHECK(vkEndCommandBuffer(cmd));
-
         m_DeviceContext.EndFrame(cmd);
+
+        timer.Update();
+        m_Stats.RenderTime = timer.GetMillis();
+
+        //vkCmdResetQueryPool(cmd, m)
     }
 
     void Renderer::DrawMain(VkCommandBuffer inCmd)
@@ -197,12 +220,12 @@ namespace MamontEngine
         DebugRenderer::Render(inCmd, images);
     }
 
-    void Renderer::RenderShadows(VkCommandBuffer inCmd)
+    void Renderer::RenderShadows(std::vector<VkCommandBuffer> &outCommandBuffers)
     {
         PROFILE_FUNCTION();
 
         const auto  start        = std::chrono::steady_clock::now();
-        const auto &currentFrame = m_DeviceContext.GetCurrentFrame();
+        auto &currentFrame = m_DeviceContext.GetCurrentFrame();
 
         const auto &lightData = m_SceneRenderer->GetLightData();
 
@@ -210,23 +233,26 @@ namespace MamontEngine
         
         if (lightData.HasDirectionLight)
         {
-            PROFILE_ZONE("Cascade Shadow Pass");
+            m_CascadeShadowPass->Render(
+                    currentFrame.CascadeShadowCmdBuffers, descriptors, m_SceneRenderer->GetDrawContext(), m_SceneRenderer->GetGPUSceneData().Viewproj);
 
-            m_CascadeShadowPass->Render(inCmd, descriptors, m_SceneRenderer->GetDrawContext(), m_SceneRenderer->GetGPUSceneData().Viewproj);
+            for (auto &buffer : currentFrame.CascadeShadowCmdBuffers)
+            {
+                outCommandBuffers.push_back(buffer);
+            }
         }
         
         if (lightData.PointLightingCount > 0)
         {
-            PROFILE_ZONE("Point Shadow Pass");
+            m_PointShadowPass->Render(currentFrame.PointShadowCmdBuffer, descriptors, m_SceneRenderer->GetDrawContext(), m_SceneRenderer->GetGPUSceneData().Viewproj);
+            outCommandBuffers.push_back(currentFrame.PointShadowCmdBuffer);
 
-            m_PointShadowPass->Render(inCmd, descriptors, m_SceneRenderer->GetDrawContext(), m_SceneRenderer->GetGPUSceneData().Viewproj);
         }
 
         if (lightData.SpotLightCount > 0)
         {
-            PROFILE_ZONE("Spot Shadow Pass");
-
-            m_SpotShadowPass->Render(inCmd, descriptors, m_SceneRenderer->GetDrawContext(), m_SceneRenderer->GetGPUSceneData().Viewproj);
+            m_SpotShadowPass->Render(currentFrame.SpotShadowCmdBuffer, descriptors, m_SceneRenderer->GetDrawContext(), m_SceneRenderer->GetGPUSceneData().Viewproj);
+            outCommandBuffers.push_back(currentFrame.SpotShadowCmdBuffer);
         }
 
         const auto end     = std::chrono::steady_clock::now();
@@ -266,12 +292,6 @@ namespace MamontEngine
         MemoryStats gpuMemoryStats;
         gpuMemoryStats.MemoryUsed = budget.usage;
         gpuMemoryStats.MemoryAllocated = budget.budget;
-
-        /*for (uint32_t i = 0; i < Allocator::GetHeapCount(); ++i)
-        {
-            gpuMemoryStats.MemoryUsed += m_GpuHeapBudgets[i].usage;
-            gpuMemoryStats.MemoryAllocated += m_GpuHeapBudgets[i].budget;
-        }*/
 
         return gpuMemoryStats;
     }
