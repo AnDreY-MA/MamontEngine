@@ -17,9 +17,7 @@ namespace MamontEngine
     void MSwapchain::Create(const VkSurfaceKHR inSurface, const VkExtent2D &inExtent)
     {
         vkb::SwapchainBuilder swapchainBuilder{PhysicalDevice::GetDevice(), LogicalDevice::GetDevice(), inSurface};
-        m_SwapchainImageFormat = VK_FORMAT_B8G8R8A8_UNORM; /*VK_FORMAT_R16G16B16A16_SFLOAT*/
-        /*VK_FORMAT_B8G8R8A8_UNORM*/
-        //Utils::FindSupportedFormat(PhysicalDevice::GetDevice());
+        m_SwapchainImageFormat = VK_FORMAT_B8G8R8A8_UNORM;
         
         const auto resultSwapchain =
                 swapchainBuilder.set_desired_format(VkSurfaceFormatKHR{.format = m_SwapchainImageFormat, .colorSpace = VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT})
@@ -40,7 +38,7 @@ namespace MamontEngine
 
         for (auto& image : m_SwapchainImages)
         {
-            std::cerr << "-----Swapchain image: " << image << "\n";
+            std::cerr << "Swapchain image: " << image << "\n";
         }
     }
 

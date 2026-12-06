@@ -16,7 +16,7 @@ layout(push_constant) uniform constants
   uint materialIndex;
 } PushConstants;
 
-layout(set = 0, binding = 0) uniform sampler2DArray shadowMap; // DirectionLightShadow
+layout(set = 0, binding = 0) uniform sampler2DArrayShadow shadowMap; // DirectionLightShadow
 layout(set = 0, binding = 2) uniform samplerCubeShadow samplerCubeMap;
 layout(set = 0, binding = 3) uniform sampler2D samplerBRDFLUT;
 layout(set = 0, binding = 4) uniform samplerCube samplerPrefilteredMap;

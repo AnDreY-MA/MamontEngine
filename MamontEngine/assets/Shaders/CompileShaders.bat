@@ -22,4 +22,10 @@ glslc.exe -fshader-stage=vert debug_draw.vert -o debug_draw.vert.spv
 glslc.exe -fshader-stage=frag skybox.frag -o skybox.frag.spv
 glslc.exe -fshader-stage=vert skybox.vert -o skybox.vert.spv
 
+glslc.exe -fshader-stage=frag prefilterenvmap.frag -o prefilterenvmap.frag.spv
+glslc.exe -fshader-stage=vert filtercube.vert -o filtercube.vert.spv
+
+glslc.exe -fshader-stage=frag genbrdflut.frag -o genbrdflut.frag.spv
+glslc.exe -fshader-stage=vert genbrdflut.vert -o genbrdflut.vert.spv
+
 pause

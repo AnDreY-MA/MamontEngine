@@ -7,8 +7,8 @@ layout(location = 1) in vec2 inUV;
 
 void main()
 {
-	MaterialBuffer matbuffer = MaterialBuffer(SpotShadowConstants.materialBuffer + SpotShadowConstants.materialIndex);
-	const MaterialData materialData = matbuffer.materials;
+	MaterialBuffer matbuffer = MaterialBuffer(SpotShadowConstants.materialBuffer);
+	const MaterialData materialData = matbuffer.materials[SpotShadowConstants.materialIndex];
 
     const float alpha = texture(bindlessTextures[nonuniformEXT(materialData.BaseColorTextureIndex)], inUV).a;
     if (alpha < 0.001) discard;

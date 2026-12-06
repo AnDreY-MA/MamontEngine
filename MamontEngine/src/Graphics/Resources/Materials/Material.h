@@ -32,7 +32,7 @@ namespace MamontEngine
             MaterialFlags_HasOcclusionTexture = 1u << 3
         };
 
-        struct MaterialConstants
+        struct alignas(16) MaterialConstants
         {
             glm::vec4 ColorFactors = glm::vec4(1.0f);
             float MetalicFactor{0.f};

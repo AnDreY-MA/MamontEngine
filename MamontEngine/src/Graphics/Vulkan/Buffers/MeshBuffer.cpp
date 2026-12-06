@@ -43,7 +43,5 @@ namespace MamontEngine
                 });
 
         staging.Destroy();
-
-
     }
 }

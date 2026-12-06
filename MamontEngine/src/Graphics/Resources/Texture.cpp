@@ -18,6 +18,7 @@
 #include "ktxvulkan.h"
 #include "stb_image.h"
 #include "vulkan/vulkan_core.h"
+#include "Graphics/Shader/ShaderModule.h"
 
 #define M_PI 3.1415926535897932384626433832795
 
@@ -498,27 +499,25 @@ namespace MamontEngine
         // pipelineBuilder.AddDynamicState(VK_DYNAMIC_STATE_VIEWPORT);
         // pipelineBuilder.AddDynamicState(VK_DYNAMIC_STATE_SCISSOR);
         pipelineBuilder.m_Rasterizer.lineWidth = 1.0f;
-
-        const std::string prefilterenvmapath = DEFAULT_ASSETS_DIRECTORY + "Shaders/prefilterenvmap.frag.spv";
-
-        VkShaderModule prefilterenvmapFragShader;
-        if (!VkPipelines::LoadShaderModule(prefilterenvmapath.c_str(), device, &prefilterenvmapFragShader))
+        VkPipeline pipeline;
         {
-            fmt::println("Error when building the triangle fragment shader module");
+            const std::string vertPath = DEFAULT_ASSETS_DIRECTORY + "Shaders/filtercube.vert";
+            const std::string fragPath = DEFAULT_ASSETS_DIRECTORY + "Shaders/prefilterenvmap.frag";
+
+            ShaderModule vertModule(device, vertPath, EShaderStage::Vertex);
+            ShaderModule fragModule(device, fragPath, EShaderStage::Fragment);
+
+            if (!vertModule.IsValid() || !fragModule.IsValid())
+            {
+                ME_LOG(LogTexture, Error, "PrefilteredCube shaders is not valid");
+            }
+
+            pipelineBuilder.SetShaders(vertModule.GetModule(), fragModule.GetModule());
+            pipeline = pipelineBuilder.BuildPipline(device, 1);
+            std::cerr << "PrefilteredCube pipeline: " << pipeline << std::endl;
         }
 
-        const std::string filtercubeertexShaderPath = DEFAULT_ASSETS_DIRECTORY + "Shaders/filtercube.vert.spv";
-        VkShaderModule    filtercubeVertexShader;
-        if (!VkPipelines::LoadShaderModule(filtercubeertexShaderPath.c_str(), device, &filtercubeVertexShader))
-        {
-            fmt::println("Error when building the triangle vertex shader module");
-        }
-        pipelineBuilder.SetShaders(filtercubeVertexShader, prefilterenvmapFragShader);
-
-        VkPipeline pipeline = pipelineBuilder.BuildPipline(device, 1);
-
-        vkDestroyShaderModule(device, prefilterenvmapFragShader, nullptr);
-        vkDestroyShaderModule(device, filtercubeVertexShader, nullptr);
+        
 
         VkClearValue clearValues[1]{};
         clearValues[0].color = {{0.0f, 0.0f, 0.2f, 0.0f}};
@@ -570,7 +569,6 @@ namespace MamontEngine
 
                         for (uint32_t f = 0; f < 6; f++)
                         {
-                            // vkCmdBeginRenderPass(cmd, &renderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
                             vkCmdBeginRendering(cmd, &renderInfo);
 
                             pushBlock.MVP = glm::perspective((float)(M_PI / 2.0), 1.0f, 0.1f, 512.0f) * matrices[f];
@@ -580,9 +578,7 @@ namespace MamontEngine
 
                             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
                             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &descriptorSet, 0, NULL);
-                            //--- Function Draw Skybox
                             inDrawSkyboxFunc(cmd);
-                            // vkCmdEndRenderPass(cmd);
                             vkCmdEndRendering(cmd);
                             VkUtil::transition_image(cmd, offscreen.Image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 
@@ -878,6 +874,7 @@ namespace MamontEngine
         pipelineBuilder.SetShaders(filtercubeVertexShader, prefilterenvmapFragShader);
 
         VkPipeline pipeline = pipelineBuilder.BuildPipline(device, 1, renderPass);
+        std::cerr << "Irradiance pipeline: " << pipeline << std::endl;
 
         vkDestroyShaderModule(device, prefilterenvmapFragShader, nullptr);
         vkDestroyShaderModule(device, filtercubeVertexShader, nullptr);
@@ -1171,6 +1168,7 @@ namespace MamontEngine
         pipelineBuilder.SetShaders(brdflutVertexShader, brdflutFragShader);
 
         VkPipeline pipeline = pipelineBuilder.BuildPipline(device, 1, renderPass);
+        std::cerr << "BRDFLUT pipeline: " << pipeline << std::endl;
 
         vkDestroyShaderModule(device, brdflutFragShader, nullptr);
         vkDestroyShaderModule(device, brdflutVertexShader, nullptr);
@@ -1337,13 +1335,13 @@ namespace MamontEngine
                                                          {
                                                              const auto    *dataPtr         = array.bytes.data() + bufferView.byteOffset;
                                                              const size_t   dataSize        = bufferView.byteLength;
-                                                             ktxTexture   *ktxTextureImage = nullptr;
+                                                             ktxTexture2   *ktxTextureImage = nullptr;
                                                              const auto     ktxBytes        = reinterpret_cast<const ktx_uint8_t *>(dataPtr);
                                                              KTX_error_code result          = ktxTexture_CreateFromMemory(
                                                                      ktxBytes,
                                                                      dataSize,
                                                                      KTX_TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT | KTX_TEXTURE_CREATE_CHECK_GLTF_BASISU_BIT,
-                                                                     &ktxTextureImage);
+                                                                     (ktxTexture**)&ktxTextureImage);
                                                              if (result == KTX_SUCCESS && ktxTextureImage)
                                                              {
                                                                  ME_LOG(LogTexture, Info, "Load KTX TEXTURE SUCCESS");
@@ -1384,7 +1382,7 @@ namespace MamontEngine
 
                                                              if (ktxTextureImage)
                                                              {
-                                                                 ktxTexture_Destroy(reinterpret_cast<ktxTexture*>(ktxTextureImage));
+                                                                 ktxTexture_Destroy((ktxTexture*)(ktxTextureImage));
                                                              }
 
                                                          }},

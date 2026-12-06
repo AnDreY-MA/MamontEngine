@@ -134,8 +134,6 @@ namespace MamontEngine
         VkCommandBuffer skyCommandBuffer = currentFrame.BackgroundBuffer;
         m_SkyPass->Render(cmd, currentFrame.GlobalDescriptor, m_DeviceContext.DrawImage, m_DeviceContext.DepthImage);
 
-        bool executeShadows{false};
-
         std::vector<VkCommandBuffer> secondaryBuffers;
 
         if (const auto &lightData = m_SceneRenderer->GetLightData();
@@ -144,11 +142,8 @@ namespace MamontEngine
             JobSystem::Execute(m_ContextPasses,
                                [this, currentFrame, &secondaryBuffers](const JobSystem::JobDispatchArgs &args)
                 {
-                    VkCommandBuffer shadowCommandBuffer = currentFrame.CascadeShadowCmdBuffers[0];
-
                     RenderShadows(secondaryBuffers);
                 });
-            executeShadows = true;
         }
 
         DrawMain(cmd);

@@ -1,18 +1,14 @@
 #version 460
 
-#extension GL_EXT_debug_printf : require
-
 #include "include/input_structures.glsl"
 
 layout(location = 0) in vec2 inUV;
+layout(location = 1) in flat uint inTextureIndex;
 
 void main()
 {
-    MaterialBuffer matbuffer = MaterialBuffer(PushConstants.materialBuffer + PushConstants.materialIndex);
-    const MaterialData materialData = matbuffer.materials;
-
-    const float alpha = texture(bindlessTextures[nonuniformEXT(materialData.BaseColorTextureIndex)], inUV).a;
+    /*const float alpha = texture(bindlessTextures[nonuniformEXT(inTextureIndex)], inUV).a;
     if (alpha < 0.5) {
         discard;
-    }
+    }*/
 }

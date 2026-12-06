@@ -54,18 +54,59 @@ float filterPCF(sampler2DArray shadowMap, vec4 sc, uint cascadeIndex)
   return shadowFactor / count;
 }
 
+float filterPCF(sampler2DArrayShadow shadowMap, vec2 uv, float referenceDepth, uint cascadeIndex)
+{
+    if (any(greaterThan(abs(uv - 0.5), vec2(0.5)))) {
+        return 1.0; 
+    }
+
+    vec2 texelSize = 1.0 / vec2(textureSize(shadowMap, 0).xy);
+    float scale    = 1.5; // радиус 3x3; для 4x4 используйте 2.0
+    vec2  step     = texelSize * scale;
+
+    float sum   = 0.0;
+    int   count = 0;
+
+    for (int y = -1; y <= 1; ++y) {
+        for (int x = -1; x <= 1; ++x) {
+            vec2 offset = vec2(float(x), float(y)) * step;
+
+            sum += texture(shadowMap,
+                           vec4(uv + offset, float(cascadeIndex), referenceDepth));
+            ++count;
+        }
+    }
+
+    return sum / float(count);
+}
+
+const float POINT_SHADOW_NEAR = 0.05;
 
 float calculatePointShadow(vec3 fragPos, vec3 lightPos, float dotNL, samplerCube shadowMap, float radius)
 {
+    
     const vec3 fragToLight = fragPos - lightPos;
+    const float radialDistance = length(fragToLight);
+    if(radialDistance >= radius) return 1.0;
 
-    const float currentDepth = length(fragToLight);
-    const float bias = max(0.05 * (1.0 - dotNL), 0.05);
+    const float faceDepth = max(
+        max(abs(fragToLight.x), abs(fragToLight.y)),
+        abs(fragToLight.z)
+    );
 
-    float closestDepth = texture(shadowMap, fragToLight).r;
-    closestDepth *= radius;
+    if (faceDepth <= POINT_SHADOW_NEAR)
+        return 1.0;
 
-    const float shadow = currentDepth - bias > closestDepth ? 0.0 : 1.0;
-  
-    return shadow;
+    const float receiverDepth =
+        (radius / (radius - POINT_SHADOW_NEAR)) *
+        (1.0 - POINT_SHADOW_NEAR / faceDepth);
+
+    const float closestDepth =
+        texture(shadowMap, fragToLight).r;
+
+    const float bias = 0.0001;
+
+    const float resultShadow = receiverDepth - bias > closestDepth ? 0.0 : 1.0;
+
+    return resultShadow;
 }

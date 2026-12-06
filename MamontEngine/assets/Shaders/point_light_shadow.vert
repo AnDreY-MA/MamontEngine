@@ -7,8 +7,9 @@
 #include "include/light.glsl"
 #include "include/point_shadow.glsl"
 
-layout(location = 0) out vec4 outPos;
+layout(location = 0) out vec3 outPos;
 layout(location = 1) out vec2 outUV;
+layout(location = 2) out flat uint outTextureIndex;
 
 void main()
 {
@@ -17,7 +18,10 @@ void main()
   const vec4 worldPosition = PointLightConstants.Model * vec4(v.position, 1.0);
   const mat4 viewProj = PointLightConstants.LightBuffer.viewProj[PointLightConstants.BufferIndex];
 
-  outPos = worldPosition;
+  const MaterialData materialData = PointLightConstants.materialBuffer.materials[PointLightConstants.materialIndex];
+  outTextureIndex = materialData.BaseColorTextureIndex;
+
+  outPos = worldPosition.xyz;
   outUV = v.uv;
 
   gl_Position = viewProj * worldPosition;

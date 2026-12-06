@@ -24,17 +24,9 @@ namespace MamontEngine
                                  const std::shared_ptr<ImGuiLayer> &inLayer) 
         : m_ColorFormat(inColorFormat), m_Layer(inLayer)
     {
-        const std::array<VkDescriptorPoolSize, 11> poolSizes = {VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_SAMPLER, 8},
-                                                                VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 128},
-                                                      {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 128},
-                                                      {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 8},
-                                                      {VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER, 8},
-                                                      {VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER, 8},
-                                                      {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 32},
-                                                      {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 32},
-                                                      {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 16},
-                                                      {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, 16},
-                                                      {VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, 8}};
+        constexpr std::array<VkDescriptorPoolSize, 1> poolSizes = { 
+            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 128},
+        };
 
         uint32_t maxSets = 0;
         for (const VkDescriptorPoolSize &ps : poolSizes)
@@ -46,7 +38,7 @@ namespace MamontEngine
                                                      .pNext         = nullptr,
                                                      .flags         = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
                                                      .maxSets       = maxSets,
-                                                     .poolSizeCount = (uint32_t)std::size(poolSizes),
+                                                     .poolSizeCount = static_cast<uint32_t>(poolSizes.size()),
                                                      .pPoolSizes    = poolSizes.data()};
         VkDevice                         device   = LogicalDevice::GetDevice();
 
@@ -91,55 +83,43 @@ namespace MamontEngine
 
     void ImGuiRenderer::Draw(VkCommandBuffer inCmd, VkImageView inTargetImageView, const VkExtent2D &inRenderExtent)
     {
-        PROFILE_ZONE("Render ImGui");
-
-
-        VkCommandBufferInheritanceRenderingInfo inheritanceDynamicInfo{};
-        inheritanceDynamicInfo.sType                   = VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_RENDERING_INFO;
-        inheritanceDynamicInfo.colorAttachmentCount    = 1;
-        inheritanceDynamicInfo.pColorAttachmentFormats = &m_ColorFormat;
-        inheritanceDynamicInfo.viewMask                = 0;
-        inheritanceDynamicInfo.rasterizationSamples    = VK_SAMPLE_COUNT_1_BIT;
+        PROFILE_FUNCTION();
 
         const VkCommandBufferInheritanceInfo inheritanceInfo = {
                 .sType       = VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_INFO,
-                .pNext       = &inheritanceDynamicInfo,
+                .pNext       = nullptr,
                 .renderPass  = VK_NULL_HANDLE, 
                 .subpass     = 0,              
                 .framebuffer = VK_NULL_HANDLE, 
         };
 
-        VkCommandBufferBeginInfo cmdSecondaryBeginInfo = vkinit::command_buffer_begin_info(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
-        cmdSecondaryBeginInfo.pInheritanceInfo         = &inheritanceInfo;
+        VkCommandBufferBeginInfo cmdSecondaryBeginInfo = vkinit::command_buffer_begin_info(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, &inheritanceInfo);
 
-        {
-            VK_CHECK(vkBeginCommandBuffer(inCmd, &cmdSecondaryBeginInfo));
+        VK_CHECK(vkBeginCommandBuffer(inCmd, &cmdSecondaryBeginInfo));
 
-            const VkRenderingAttachmentInfo colorAttachment = vkinit::attachment_info(inTargetImageView, nullptr, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-            const VkRenderingInfo           renderInfo      = vkinit::rendering_info(inRenderExtent, &colorAttachment, nullptr);
+        const VkRenderingAttachmentInfo colorAttachment = vkinit::attachment_info(inTargetImageView, nullptr, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        const VkRenderingInfo           renderInfo      = vkinit::rendering_info(inRenderExtent, &colorAttachment, nullptr);
 
-            vkCmdBeginRendering(inCmd, &renderInfo);
-            m_Layer->ImGuiRender();
+        vkCmdBeginRendering(inCmd, &renderInfo);
+        m_Layer->ImGuiRender();
 
+        const VkViewport viewport = {.x        = 0.0f,
+                                     .y        = 0.0f,
+                                     .width    = static_cast<float>(inRenderExtent.width),
+                                     .height   = static_cast<float>(inRenderExtent.height),
+                                     .minDepth = 0.0f,
+                                     .maxDepth = 1.0f};
 
-            const VkViewport viewport = {.x        = 0.0f,
-                                         .y        = 0.0f,
-                                         .width    = static_cast<float>(inRenderExtent.width),
-                                         .height   = static_cast<float>(inRenderExtent.height),
-                                         .minDepth = 0.0f,
-                                         .maxDepth = 1.0f};
+        const VkRect2D scissor = {.offset = {0, 0}, .extent = inRenderExtent};
 
-            const VkRect2D scissor = {.offset = {0, 0}, .extent = inRenderExtent};
+        vkCmdSetViewport(inCmd, 0, 1, &viewport);
+        vkCmdSetScissor(inCmd, 0, 1, &scissor);
 
-            vkCmdSetViewport(inCmd, 0, 1, &viewport);
-            vkCmdSetScissor(inCmd, 0, 1, &scissor);
+        ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), inCmd);
 
-            ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), inCmd);
+        vkCmdEndRendering(inCmd);
 
-            vkCmdEndRendering(inCmd);
-
-            VK_CHECK(vkEndCommandBuffer(inCmd));
-        }
+        VK_CHECK(vkEndCommandBuffer(inCmd));
     }
 
     void ImGuiRenderer::Resize()

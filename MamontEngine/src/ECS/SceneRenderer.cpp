@@ -23,7 +23,7 @@
 #include "Utils/VkPipelines.h"
 #include "Components/BoxCollisionComponent.h"
 #include "Components/TagComponent.h"
-
+#include <print>
 namespace
 {
     std::vector<glm::vec3> GetBoxVertices(const MamontEngine::AABB &aabb)

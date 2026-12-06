@@ -164,11 +164,10 @@ namespace MamontEngine
         const auto           currentFrame = MEngine::Get().GetContextDevice().GetFrame();
         const auto           materialBufferAddress{MaterialAllocator::GetBufferAddess()};
 
-        UploadDataToBuffer(cmd, (void *)m_ShadowFaceCubes.data(), m_Buffer[currentFrame], m_StagingBuffers[currentFrame], sizeof(m_ShadowFaceCubes), 0);
+        UploadDataToBuffer(cmd, m_ShadowFaceCubes.data(), m_Buffer[currentFrame], m_StagingBuffers[currentFrame], sizeof(m_ShadowFaceCubes), 0);
 
         const auto draw = [&](const RenderObject &r, uint32_t lightCount, uint32_t faceIndex)
         {
-
             vkCmdBindIndexBuffer(cmd, r.IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
 
             const PointShadowConstants pushConstants{
@@ -199,8 +198,11 @@ namespace MamontEngine
 
         vkCmdSetViewport(cmd, 0, 1, &viewport);
         vkCmdSetScissor(cmd, 0, 1, &scissor);
+        vkCmdSetDepthTestEnable(cmd, VK_TRUE);
+        vkCmdSetDepthBiasEnable(cmd, VK_TRUE);
+        vkCmdSetDepthWriteEnable(cmd, VK_TRUE);
         vkCmdSetDepthBias(cmd, 1.25f, 0.f, 1.75f);
-
+        
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_Pipeline->Pipeline);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_Pipeline->Layout, 0, 1, &globalDescriptor.first, 0, nullptr);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_Pipeline->Layout, 1, 1, &globalDescriptor.second, 0, nullptr);
@@ -208,7 +210,8 @@ namespace MamontEngine
         for (uint32_t l = 0; l < m_LightCount; ++l)
         {
             const Texture &shadowImage = shadowCubeImages[l];
-            VkUtil::PipelineBarrier(cmd, shadowImage.Image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
+            VkUtil::transition_image_aspect(
+                    cmd, shadowImage.Image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_ASPECT_DEPTH_BIT, 1, SHADOW_FACE_NUM);
             for (uint32_t faceIndex = 0; faceIndex < SHADOW_FACE_NUM; ++faceIndex)
             {
                 VkRenderingAttachmentInfo depthAttachment =
@@ -223,14 +226,22 @@ namespace MamontEngine
 
                 for (const auto &object : inDrawContext.OpaqueSurfaces)
                 {
-                    draw(object, l, faceIndex);
+                    if (IsNodeVisible(m_FrustumFaces[l * SHADOW_FACE_NUM + faceIndex], object.Transform, object.SphereBound))
+                    {
+                        draw(object, l, faceIndex);
+                    }
                 }
 
                 vkCmdEndRendering(cmd);
                 
             }
 
-            VkUtil::PipelineBarrier(cmd, shadowImage.Image, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
+            VkUtil::transition_image_aspect(cmd,
+                                            shadowImage.Image,
+                                            VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL,
+                                            VK_IMAGE_ASPECT_DEPTH_BIT,
+                                            1,
+                                            SHADOW_FACE_NUM);
             
         }
 
@@ -276,13 +287,17 @@ namespace MamontEngine
         pipelineBuilder.SetLayout(layout);
         pipelineBuilder.SetShaders(vertModule.GetModule(), fragModule.GetModule());
         pipelineBuilder.SetInputTopology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
-        pipelineBuilder.EnableDepthTest(true, VK_COMPARE_OP_LESS);
+        pipelineBuilder.EnableDepthTest(true, VK_COMPARE_OP_LESS_OR_EQUAL);
         pipelineBuilder.SetDepthFormat(VK_FORMAT_D32_SFLOAT);
         pipelineBuilder.SetMultisamplingNone();
         pipelineBuilder.SetCullMode(VK_CULL_MODE_BACK_BIT, VK_FRONT_FACE_COUNTER_CLOCKWISE);
         pipelineBuilder.DisableBlending();
-        pipelineBuilder.EnableDepthClamp(VK_TRUE);
+        //pipelineBuilder.EnableDepthClamp(VK_TRUE);
         pipelineBuilder.AddDynamicState(VK_DYNAMIC_STATE_DEPTH_BIAS);
+        pipelineBuilder.AddDynamicState(VK_DYNAMIC_STATE_DEPTH_BIAS_ENABLE);
+        pipelineBuilder.AddDynamicState(VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE);
+        pipelineBuilder.AddDynamicState(VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE);
+        pipelineBuilder.SetDepthBiasEnable(VK_TRUE);
 
         VkPipeline pointPipeline = pipelineBuilder.BuildPipline(device, 0);
 
@@ -325,7 +340,11 @@ namespace MamontEngine
 
                 const glm::mat4 view = glm::lookAtRH(light.Position, light.Position + face.Direction, face.Up);
 
-                m_ShadowFaceCubes[i * SHADOW_FACE_NUM + faceIndex] = proj * view;
+                const auto viewProj = proj * view;
+
+                m_ShadowFaceCubes[i * SHADOW_FACE_NUM + faceIndex] = viewProj;
+
+                m_FrustumFaces[i * SHADOW_FACE_NUM + faceIndex] = ExtractFrustumPlanes(viewProj);
             }
         }
     }

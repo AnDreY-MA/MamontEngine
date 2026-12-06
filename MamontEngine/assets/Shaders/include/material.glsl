@@ -1,5 +1,6 @@
 #extension GL_EXT_buffer_reference2 : require
 #extension GL_EXT_nonuniform_qualifier : require
+#extension GL_EXT_scalar_block_layout: require
 
 struct MaterialData 
 {
@@ -15,11 +16,11 @@ struct MaterialData
 	uint MetalRoughTextureIndex;
 	uint NormalTextureIndex;
 	uint EmmisiveTextureIndex;
-	uint HasOcclusion;
+	uint OcclusionTextureIndex;
 };
 
 layout(buffer_reference, std430) readonly buffer MaterialBuffer{ 
-	MaterialData materials;
+	MaterialData materials[];
 };
 
 layout(set = 1, binding = 10) uniform sampler2D bindlessTextures[];

@@ -38,12 +38,9 @@ namespace MamontEngine
             const size_t maxMaterialsByLimit = properties.limits.maxStorageBufferRange / AlignedMaterialSize;
             const size_t actualMaxMaterials  = std::min(MAX_MATERIALS, maxMaterialsByLimit);
 
-            g_Buffer.Create(actualMaxMaterials * AlignedMaterialSize,
-                            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_2_TRANSFER_DST_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+            g_Buffer.Create(actualMaxMaterials * sizeof(materialConstSize),
+                            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
                             VMA_MEMORY_USAGE_GPU_ONLY);
-
-            const VkBufferDeviceAddressInfo deviceAddressInfo = {.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO, .buffer = g_Buffer.Buffer};
-            g_Buffer.Address                                  = vkGetBufferDeviceAddress(LogicalDevice::GetDevice(), &deviceAddressInfo);
 
             for (auto& sBuffer : stagingBuffers)
             {
@@ -61,6 +58,7 @@ namespace MamontEngine
             }
 
             g_Buffer.Destroy();
+            g_Free.clear();
         }
 
         Material *AllocateMaterial(const EMaterialPass pass, const Material::MaterialConstants &data)
@@ -73,6 +71,8 @@ namespace MamontEngine
             }
             else
             {
+                if (g_NextIndex >= MAX_MATERIALS)
+                    throw std::runtime_error("Material Allocator: max materials reached!");
                 index = g_NextIndex++;
             }
             const auto &contextDevice = MEngine::Get().GetContextDevice();
@@ -90,7 +90,6 @@ namespace MamontEngine
         void Free(Material *material)
         {
             g_Free.push_back(material->Index);
-            //delete material;
         }
 
         void Update(const Material *inMaterial)
@@ -106,9 +105,8 @@ namespace MamontEngine
             ImmediateContext::ImmediateSubmit(
                     [&](VkCommandBuffer cmd)
                     {
-                        const VkBufferCopy copy{
-                            .srcOffset = 0,
-                            .dstOffset = inMaterial->Index * AlignedMaterialSize,
+                        const VkBufferCopy copy{.srcOffset = 0,
+                                                .dstOffset = inMaterial->Index * sizeof(Material::MaterialConstants),
                             .size      = sizeof(Material::MaterialConstants)
                         };
                         vkCmdCopyBuffer(cmd, staging.Buffer, g_Buffer.Buffer, 1, &copy);

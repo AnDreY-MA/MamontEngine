@@ -93,6 +93,8 @@ namespace MamontEngine
         pipelineBuilder.SetMultisamplingNone();
 
         m_Pipeline = std::make_unique<PipelineData>(pipelineBuilder.BuildPipline(device), skyboxLayout, skyPipelineCache);
+        std::cerr << "[SkyPass] OpaquePipeline->Pipeline: " << m_Pipeline->Pipeline << std::endl;
+
     }
 
     void SkyPass::Render(VkCommandBuffer cmd, VkDescriptorSet globalDescriptor, const Texture &inDrawImage, const Texture &inDepthImage)

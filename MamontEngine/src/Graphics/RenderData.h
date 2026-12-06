@@ -16,20 +16,20 @@ namespace MamontEngine
     constexpr uint32_t       MAX_SPOT_LIGHT{8};
 
 	struct RenderObject
-	{
+    {
         VkBuffer        IndexBuffer;
         VkDeviceAddress VertexAddress{0};
 
         uint32_t IndexCount;
         uint32_t FirstIndex;
 
-        uint32_t        MaterialIndex{0};
+        uint32_t     MaterialIndex{0};
         SphereBounds SphereBound;
 
-		glm::mat4 Transform;
+        glm::mat4 Transform;
 
         UID Id;
-	};
+    };
 
     struct DrawContext
     {
@@ -101,23 +101,21 @@ namespace MamontEngine
     {
         DirectionLight  DirectLight;           
         uint32_t        HasDirectionLight{0};  
-        int             _pad0[3];
+        uint32_t             _pad0[3];
 
         PointLight      PointLights[MAX_POINT_LIGHT];
         uint32_t        PointLightingCount{0};
-        int             _pad1[3];
+        uint32_t        _pad1[3];
 
 
         SpotLight SpotLights[MAX_SPOT_LIGHT];
         uint32_t  SpotLightCount{0};
-        int       _pad2[1];
-
+        uint32_t  _pad2[1];
 
         std::array<Cascade, CASCADECOUNT> Cascade;
         std::array<glm::mat4, MAX_SPOT_LIGHT> SpotLightViewProj;
 
-        int                                   _pad3[2];
-
+        uint32_t                                   _pad3[2];
     };
 
 } // namespace MamontEngine

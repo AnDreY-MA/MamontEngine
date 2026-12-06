@@ -1,0 +1,450 @@
+; SPIR-V
+; Version: 1.0
+; Generator: Google Shaderc over Glslang; 11
+; Bound: 162
+; Schema: 0
+               OpCapability Shader
+               OpCapability PhysicalStorageBufferAddresses
+               OpExtension "SPV_KHR_physical_storage_buffer"
+               OpExtension "SPV_KHR_storage_buffer_storage_class"
+          %1 = OpExtInstImport "GLSL.std.450"
+               OpMemoryModel PhysicalStorageBuffer64 GLSL450
+               OpEntryPoint Vertex %main "main" %gl_VertexIndex %outNormal %outColor %outUV %outTangent %outPos %outViewPos %_
+               OpSource GLSL 450
+               OpSourceExtension "GL_ARB_gpu_shader_int64"
+               OpSourceExtension "GL_EXT_buffer_reference"
+               OpSourceExtension "GL_EXT_buffer_reference2"
+               OpSourceExtension "GL_EXT_debug_printf"
+               OpSourceExtension "GL_EXT_nonuniform_qualifier"
+               OpSourceExtension "GL_EXT_scalar_block_layout"
+               OpSourceExtension "GL_GOOGLE_cpp_style_line_directive"
+               OpSourceExtension "GL_GOOGLE_include_directive"
+               OpName %main "main"
+               OpName %Vertex "Vertex"
+               OpMemberName %Vertex 0 "position"
+               OpMemberName %Vertex 1 "normal"
+               OpMemberName %Vertex 2 "uv"
+               OpMemberName %Vertex 3 "color"
+               OpMemberName %Vertex 4 "tangent"
+               OpName %v "v"
+               OpName %constants "constants"
+               OpMemberName %constants 0 "render_matrix"
+               OpMemberName %constants 1 "sceneData"
+               OpMemberName %constants 2 "vertexBuffer"
+               OpMemberName %constants 3 "materialBuffer"
+               OpMemberName %constants 4 "cascadeIndex"
+               OpMemberName %constants 5 "materialIndex"
+               OpName %SceneDataBuffer "SceneDataBuffer"
+               OpMemberName %SceneDataBuffer 0 "view"
+               OpMemberName %SceneDataBuffer 1 "proj"
+               OpMemberName %SceneDataBuffer 2 "viewproj"
+               OpMemberName %SceneDataBuffer 3 "cameraPosition"
+               OpMemberName %SceneDataBuffer 4 "farPlane"
+               OpName %Vertex_0 "Vertex"
+               OpMemberName %Vertex_0 0 "position"
+               OpMemberName %Vertex_0 1 "normal"
+               OpMemberName %Vertex_0 2 "uv"
+               OpMemberName %Vertex_0 3 "color"
+               OpMemberName %Vertex_0 4 "tangent"
+               OpName %VertexBuffer "VertexBuffer"
+               OpMemberName %VertexBuffer 0 "vertices"
+               OpName %MaterialData "MaterialData"
+               OpMemberName %MaterialData 0 "colorFactors"
+               OpMemberName %MaterialData 1 "metallicFactor"
+               OpMemberName %MaterialData 2 "roughnessFactor"
+               OpMemberName %MaterialData 3 "flags"
+               OpMemberName %MaterialData 4 "pad0"
+               OpMemberName %MaterialData 5 "pad1"
+               OpMemberName %MaterialData 6 "BaseColorTextureIndex"
+               OpMemberName %MaterialData 7 "MetalRoughTextureIndex"
+               OpMemberName %MaterialData 8 "NormalTextureIndex"
+               OpMemberName %MaterialData 9 "EmmisiveTextureIndex"
+               OpMemberName %MaterialData 10 "HasOcclusion"
+               OpName %MaterialBuffer "MaterialBuffer"
+               OpMemberName %MaterialBuffer 0 "materials"
+               OpName %PushConstants "PushConstants"
+               OpName %gl_VertexIndex "gl_VertexIndex"
+               OpName %worldPosition "worldPosition"
+               OpName %outNormal "outNormal"
+               OpName %outColor "outColor"
+               OpName %outUV "outUV"
+               OpName %outTangent "outTangent"
+               OpName %outPos "outPos"
+               OpName %outViewPos "outViewPos"
+               OpName %gl_PerVertex "gl_PerVertex"
+               OpMemberName %gl_PerVertex 0 "gl_Position"
+               OpMemberName %gl_PerVertex 1 "gl_PointSize"
+               OpMemberName %gl_PerVertex 2 "gl_ClipDistance"
+               OpMemberName %gl_PerVertex 3 "gl_CullDistance"
+               OpName %_ ""
+               OpName %bindlessTextures "bindlessTextures"
+               OpName %pointLightShadowSamplers "pointLightShadowSamplers"
+               OpName %spotShadowMap "spotShadowMap"
+               OpName %DirectionLight "DirectionLight"
+               OpMemberName %DirectionLight 0 "Color"
+               OpMemberName %DirectionLight 1 "pad0"
+               OpMemberName %DirectionLight 2 "Direction"
+               OpMemberName %DirectionLight 3 "CastShadow"
+               OpName %PointLight "PointLight"
+               OpMemberName %PointLight 0 "Position"
+               OpMemberName %PointLight 1 "padding0"
+               OpMemberName %PointLight 2 "Color"
+               OpMemberName %PointLight 3 "padding1"
+               OpMemberName %PointLight 4 "Radius"
+               OpMemberName %PointLight 5 "Attenuation"
+               OpMemberName %PointLight 6 "CastShadow"
+               OpMemberName %PointLight 7 "padding2"
+               OpName %SpotLight "SpotLight"
+               OpMemberName %SpotLight 0 "Position"
+               OpMemberName %SpotLight 1 "padding0"
+               OpMemberName %SpotLight 2 "Direction"
+               OpMemberName %SpotLight 3 "padding1"
+               OpMemberName %SpotLight 4 "Color"
+               OpMemberName %SpotLight 5 "padding2"
+               OpMemberName %SpotLight 6 "Radius"
+               OpMemberName %SpotLight 7 "InnerAngle"
+               OpMemberName %SpotLight 8 "OuterAngle"
+               OpMemberName %SpotLight 9 "CastShadow"
+               OpName %Cascade "Cascade"
+               OpMemberName %Cascade 0 "ProjView"
+               OpMemberName %Cascade 1 "DepthSplit"
+               OpName %LightDataUBO "LightDataUBO"
+               OpMemberName %LightDataUBO 0 "DirectLight"
+               OpMemberName %LightDataUBO 1 "HasDirectionLight"
+               OpMemberName %LightDataUBO 2 "PointLights"
+               OpMemberName %LightDataUBO 3 "PointLightNum"
+               OpMemberName %LightDataUBO 4 "SpotLights"
+               OpMemberName %LightDataUBO 5 "SpotLightNum"
+               OpMemberName %LightDataUBO 6 "Cascades"
+               OpMemberName %LightDataUBO 7 "SpotLightViewProj"
+               OpName %lightData "lightData"
+               OpName %SceneDataBuffer_0 "SceneDataBuffer"
+               OpMemberName %SceneDataBuffer_0 0 "view"
+               OpMemberName %SceneDataBuffer_0 1 "proj"
+               OpMemberName %SceneDataBuffer_0 2 "viewproj"
+               OpMemberName %SceneDataBuffer_0 3 "cameraPosition"
+               OpMemberName %SceneDataBuffer_0 4 "farPlane"
+               OpName %sceneDataBuffer "sceneDataBuffer"
+               OpName %shadowMap "shadowMap"
+               OpName %samplerCubeMap "samplerCubeMap"
+               OpName %samplerBRDFLUT "samplerBRDFLUT"
+               OpName %samplerPrefilteredMap "samplerPrefilteredMap"
+               OpName %irradianceMap "irradianceMap"
+               OpDecorate %constants Block
+               OpMemberDecorate %constants 0 ColMajor
+               OpMemberDecorate %constants 0 MatrixStride 16
+               OpMemberDecorate %constants 0 Offset 0
+               OpMemberDecorate %constants 1 Offset 64
+               OpMemberDecorate %constants 2 Offset 72
+               OpMemberDecorate %constants 3 Offset 80
+               OpMemberDecorate %constants 4 Offset 88
+               OpMemberDecorate %constants 5 Offset 92
+               OpDecorate %SceneDataBuffer Block
+               OpMemberDecorate %SceneDataBuffer 0 ColMajor
+               OpMemberDecorate %SceneDataBuffer 0 MatrixStride 16
+               OpMemberDecorate %SceneDataBuffer 0 NonWritable
+               OpMemberDecorate %SceneDataBuffer 0 Offset 0
+               OpMemberDecorate %SceneDataBuffer 1 ColMajor
+               OpMemberDecorate %SceneDataBuffer 1 MatrixStride 16
+               OpMemberDecorate %SceneDataBuffer 1 NonWritable
+               OpMemberDecorate %SceneDataBuffer 1 Offset 64
+               OpMemberDecorate %SceneDataBuffer 2 ColMajor
+               OpMemberDecorate %SceneDataBuffer 2 MatrixStride 16
+               OpMemberDecorate %SceneDataBuffer 2 NonWritable
+               OpMemberDecorate %SceneDataBuffer 2 Offset 128
+               OpMemberDecorate %SceneDataBuffer 3 NonWritable
+               OpMemberDecorate %SceneDataBuffer 3 Offset 192
+               OpMemberDecorate %SceneDataBuffer 4 NonWritable
+               OpMemberDecorate %SceneDataBuffer 4 Offset 204
+               OpMemberDecorate %Vertex_0 0 Offset 0
+               OpMemberDecorate %Vertex_0 1 Offset 12
+               OpMemberDecorate %Vertex_0 2 Offset 24
+               OpMemberDecorate %Vertex_0 3 Offset 32
+               OpMemberDecorate %Vertex_0 4 Offset 48
+               OpDecorate %_runtimearr_Vertex_0 ArrayStride 64
+               OpDecorate %VertexBuffer Block
+               OpMemberDecorate %VertexBuffer 0 NonWritable
+               OpMemberDecorate %VertexBuffer 0 Offset 0
+               OpMemberDecorate %MaterialData 0 Offset 0
+               OpMemberDecorate %MaterialData 1 Offset 16
+               OpMemberDecorate %MaterialData 2 Offset 20
+               OpMemberDecorate %MaterialData 3 Offset 24
+               OpMemberDecorate %MaterialData 4 Offset 28
+               OpMemberDecorate %MaterialData 5 Offset 32
+               OpMemberDecorate %MaterialData 6 Offset 36
+               OpMemberDecorate %MaterialData 7 Offset 40
+               OpMemberDecorate %MaterialData 8 Offset 44
+               OpMemberDecorate %MaterialData 9 Offset 48
+               OpMemberDecorate %MaterialData 10 Offset 52
+               OpDecorate %MaterialBuffer Block
+               OpMemberDecorate %MaterialBuffer 0 NonWritable
+               OpMemberDecorate %MaterialBuffer 0 Offset 0
+               OpDecorate %gl_VertexIndex BuiltIn VertexIndex
+               OpDecorate %outNormal Location 1
+               OpDecorate %outColor Location 3
+               OpDecorate %outUV Location 2
+               OpDecorate %outTangent Location 4
+               OpDecorate %outPos Location 0
+               OpDecorate %outViewPos Location 5
+               OpDecorate %gl_PerVertex Block
+               OpMemberDecorate %gl_PerVertex 0 BuiltIn Position
+               OpMemberDecorate %gl_PerVertex 1 BuiltIn PointSize
+               OpMemberDecorate %gl_PerVertex 2 BuiltIn ClipDistance
+               OpMemberDecorate %gl_PerVertex 3 BuiltIn CullDistance
+               OpDecorate %bindlessTextures Binding 10
+               OpDecorate %bindlessTextures DescriptorSet 1
+               OpDecorate %pointLightShadowSamplers Binding 6
+               OpDecorate %pointLightShadowSamplers DescriptorSet 0
+               OpDecorate %spotShadowMap Binding 7
+               OpDecorate %spotShadowMap DescriptorSet 0
+               OpMemberDecorate %DirectionLight 0 Offset 0
+               OpMemberDecorate %DirectionLight 1 Offset 12
+               OpMemberDecorate %DirectionLight 2 Offset 16
+               OpMemberDecorate %DirectionLight 3 Offset 28
+               OpMemberDecorate %PointLight 0 Offset 0
+               OpMemberDecorate %PointLight 1 Offset 12
+               OpMemberDecorate %PointLight 2 Offset 16
+               OpMemberDecorate %PointLight 3 Offset 28
+               OpMemberDecorate %PointLight 4 Offset 32
+               OpMemberDecorate %PointLight 5 Offset 36
+               OpMemberDecorate %PointLight 6 Offset 40
+               OpMemberDecorate %PointLight 7 Offset 44
+               OpDecorate %_arr_PointLight_uint_8 ArrayStride 48
+               OpMemberDecorate %SpotLight 0 Offset 0
+               OpMemberDecorate %SpotLight 1 Offset 12
+               OpMemberDecorate %SpotLight 2 Offset 16
+               OpMemberDecorate %SpotLight 3 Offset 28
+               OpMemberDecorate %SpotLight 4 Offset 32
+               OpMemberDecorate %SpotLight 5 Offset 44
+               OpMemberDecorate %SpotLight 6 Offset 48
+               OpMemberDecorate %SpotLight 7 Offset 52
+               OpMemberDecorate %SpotLight 8 Offset 56
+               OpMemberDecorate %SpotLight 9 Offset 60
+               OpDecorate %_arr_SpotLight_uint_8 ArrayStride 64
+               OpMemberDecorate %Cascade 0 ColMajor
+               OpMemberDecorate %Cascade 0 MatrixStride 16
+               OpMemberDecorate %Cascade 0 Offset 0
+               OpMemberDecorate %Cascade 1 Offset 64
+               OpDecorate %_arr_Cascade_uint_4 ArrayStride 80
+               OpDecorate %_arr_mat4v4float_uint_8 ArrayStride 64
+               OpDecorate %LightDataUBO Block
+               OpMemberDecorate %LightDataUBO 0 Offset 0
+               OpMemberDecorate %LightDataUBO 1 Offset 32
+               OpMemberDecorate %LightDataUBO 2 Offset 48
+               OpMemberDecorate %LightDataUBO 3 Offset 432
+               OpMemberDecorate %LightDataUBO 4 Offset 448
+               OpMemberDecorate %LightDataUBO 5 Offset 960
+               OpMemberDecorate %LightDataUBO 6 Offset 976
+               OpMemberDecorate %LightDataUBO 7 ColMajor
+               OpMemberDecorate %LightDataUBO 7 MatrixStride 16
+               OpMemberDecorate %LightDataUBO 7 Offset 1296
+               OpDecorate %lightData Binding 1
+               OpDecorate %lightData DescriptorSet 0
+               OpDecorate %SceneDataBuffer_0 Block
+               OpMemberDecorate %SceneDataBuffer_0 0 ColMajor
+               OpMemberDecorate %SceneDataBuffer_0 0 MatrixStride 16
+               OpMemberDecorate %SceneDataBuffer_0 0 NonWritable
+               OpMemberDecorate %SceneDataBuffer_0 0 Offset 0
+               OpMemberDecorate %SceneDataBuffer_0 1 ColMajor
+               OpMemberDecorate %SceneDataBuffer_0 1 MatrixStride 16
+               OpMemberDecorate %SceneDataBuffer_0 1 NonWritable
+               OpMemberDecorate %SceneDataBuffer_0 1 Offset 64
+               OpMemberDecorate %SceneDataBuffer_0 2 ColMajor
+               OpMemberDecorate %SceneDataBuffer_0 2 MatrixStride 16
+               OpMemberDecorate %SceneDataBuffer_0 2 NonWritable
+               OpMemberDecorate %SceneDataBuffer_0 2 Offset 128
+               OpMemberDecorate %SceneDataBuffer_0 3 NonWritable
+               OpMemberDecorate %SceneDataBuffer_0 3 Offset 192
+               OpMemberDecorate %SceneDataBuffer_0 4 NonWritable
+               OpMemberDecorate %SceneDataBuffer_0 4 Offset 204
+               OpDecorate %sceneDataBuffer NonWritable
+               OpDecorate %sceneDataBuffer Binding 0
+               OpDecorate %sceneDataBuffer DescriptorSet 0
+               OpDecorate %shadowMap Binding 0
+               OpDecorate %shadowMap DescriptorSet 0
+               OpDecorate %samplerCubeMap Binding 2
+               OpDecorate %samplerCubeMap DescriptorSet 0
+               OpDecorate %samplerBRDFLUT Binding 3
+               OpDecorate %samplerBRDFLUT DescriptorSet 0
+               OpDecorate %samplerPrefilteredMap Binding 4
+               OpDecorate %samplerPrefilteredMap DescriptorSet 0
+               OpDecorate %irradianceMap Binding 5
+               OpDecorate %irradianceMap DescriptorSet 0
+       %void = OpTypeVoid
+          %3 = OpTypeFunction %void
+      %float = OpTypeFloat 32
+    %v3float = OpTypeVector %float 3
+    %v2float = OpTypeVector %float 2
+    %v4float = OpTypeVector %float 4
+     %Vertex = OpTypeStruct %v3float %v3float %v2float %v4float %v4float
+%_ptr_Function_Vertex = OpTypePointer Function %Vertex
+%mat4v4float = OpTypeMatrix %v4float 4
+               OpTypeForwardPointer %_ptr_PhysicalStorageBuffer_SceneDataBuffer PhysicalStorageBuffer
+               OpTypeForwardPointer %_ptr_PhysicalStorageBuffer_VertexBuffer PhysicalStorageBuffer
+               OpTypeForwardPointer %_ptr_PhysicalStorageBuffer_MaterialBuffer PhysicalStorageBuffer
+       %uint = OpTypeInt 32 0
+  %constants = OpTypeStruct %mat4v4float %_ptr_PhysicalStorageBuffer_SceneDataBuffer %_ptr_PhysicalStorageBuffer_VertexBuffer %_ptr_PhysicalStorageBuffer_MaterialBuffer %uint %uint
+%SceneDataBuffer = OpTypeStruct %mat4v4float %mat4v4float %mat4v4float %v3float %float
+%_ptr_PhysicalStorageBuffer_SceneDataBuffer = OpTypePointer PhysicalStorageBuffer %SceneDataBuffer
+   %Vertex_0 = OpTypeStruct %v3float %v3float %v2float %v4float %v4float
+%_runtimearr_Vertex_0 = OpTypeRuntimeArray %Vertex_0
+%VertexBuffer = OpTypeStruct %_runtimearr_Vertex_0
+%_ptr_PhysicalStorageBuffer_VertexBuffer = OpTypePointer PhysicalStorageBuffer %VertexBuffer
+%MaterialData = OpTypeStruct %v4float %float %float %uint %float %float %uint %uint %uint %uint %uint
+%MaterialBuffer = OpTypeStruct %MaterialData
+%_ptr_PhysicalStorageBuffer_MaterialBuffer = OpTypePointer PhysicalStorageBuffer %MaterialBuffer
+%_ptr_PushConstant_constants = OpTypePointer PushConstant %constants
+%PushConstants = OpVariable %_ptr_PushConstant_constants PushConstant
+        %int = OpTypeInt 32 1
+      %int_2 = OpConstant %int 2
+%_ptr_PushConstant__ptr_PhysicalStorageBuffer_VertexBuffer = OpTypePointer PushConstant %_ptr_PhysicalStorageBuffer_VertexBuffer
+      %int_0 = OpConstant %int 0
+%_ptr_Input_int = OpTypePointer Input %int
+%gl_VertexIndex = OpVariable %_ptr_Input_int Input
+%_ptr_PhysicalStorageBuffer_Vertex_0 = OpTypePointer PhysicalStorageBuffer %Vertex_0
+%_ptr_Function_v3float = OpTypePointer Function %v3float
+      %int_1 = OpConstant %int 1
+%_ptr_Function_v2float = OpTypePointer Function %v2float
+      %int_3 = OpConstant %int 3
+%_ptr_Function_v4float = OpTypePointer Function %v4float
+      %int_4 = OpConstant %int 4
+%_ptr_PushConstant_mat4v4float = OpTypePointer PushConstant %mat4v4float
+    %float_1 = OpConstant %float 1
+%_ptr_Output_v3float = OpTypePointer Output %v3float
+  %outNormal = OpVariable %_ptr_Output_v3float Output
+%mat3v3float = OpTypeMatrix %v3float 3
+%_ptr_Output_v4float = OpTypePointer Output %v4float
+   %outColor = OpVariable %_ptr_Output_v4float Output
+%_ptr_Output_v2float = OpTypePointer Output %v2float
+      %outUV = OpVariable %_ptr_Output_v2float Output
+ %outTangent = OpVariable %_ptr_Output_v4float Output
+     %outPos = OpVariable %_ptr_Output_v3float Output
+ %outViewPos = OpVariable %_ptr_Output_v3float Output
+%_ptr_PushConstant__ptr_PhysicalStorageBuffer_SceneDataBuffer = OpTypePointer PushConstant %_ptr_PhysicalStorageBuffer_SceneDataBuffer
+%_ptr_PhysicalStorageBuffer_mat4v4float = OpTypePointer PhysicalStorageBuffer %mat4v4float
+     %uint_1 = OpConstant %uint 1
+%_arr_float_uint_1 = OpTypeArray %float %uint_1
+%gl_PerVertex = OpTypeStruct %v4float %float %_arr_float_uint_1 %_arr_float_uint_1
+%_ptr_Output_gl_PerVertex = OpTypePointer Output %gl_PerVertex
+          %_ = OpVariable %_ptr_Output_gl_PerVertex Output
+        %120 = OpTypeImage %float 2D 0 0 0 1 Unknown
+        %121 = OpTypeSampledImage %120
+%_arr_121_uint_1 = OpTypeArray %121 %uint_1
+%_ptr_UniformConstant__arr_121_uint_1 = OpTypePointer UniformConstant %_arr_121_uint_1
+%bindlessTextures = OpVariable %_ptr_UniformConstant__arr_121_uint_1 UniformConstant
+        %125 = OpTypeImage %float Cube 0 0 0 1 Unknown
+        %126 = OpTypeSampledImage %125
+     %uint_8 = OpConstant %uint 8
+%_arr_126_uint_8 = OpTypeArray %126 %uint_8
+%_ptr_UniformConstant__arr_126_uint_8 = OpTypePointer UniformConstant %_arr_126_uint_8
+%pointLightShadowSamplers = OpVariable %_ptr_UniformConstant__arr_126_uint_8 UniformConstant
+%_arr_121_uint_8 = OpTypeArray %121 %uint_8
+%_ptr_UniformConstant__arr_121_uint_8 = OpTypePointer UniformConstant %_arr_121_uint_8
+%spotShadowMap = OpVariable %_ptr_UniformConstant__arr_121_uint_8 UniformConstant
+%DirectionLight = OpTypeStruct %v3float %float %v3float %uint
+ %PointLight = OpTypeStruct %v3float %float %v3float %float %float %float %uint %float
+%_arr_PointLight_uint_8 = OpTypeArray %PointLight %uint_8
+  %SpotLight = OpTypeStruct %v3float %float %v3float %float %v3float %float %float %float %float %uint
+%_arr_SpotLight_uint_8 = OpTypeArray %SpotLight %uint_8
+    %Cascade = OpTypeStruct %mat4v4float %float
+     %uint_4 = OpConstant %uint 4
+%_arr_Cascade_uint_4 = OpTypeArray %Cascade %uint_4
+%_arr_mat4v4float_uint_8 = OpTypeArray %mat4v4float %uint_8
+%LightDataUBO = OpTypeStruct %DirectionLight %uint %_arr_PointLight_uint_8 %int %_arr_SpotLight_uint_8 %int %_arr_Cascade_uint_4 %_arr_mat4v4float_uint_8
+%_ptr_Uniform_LightDataUBO = OpTypePointer Uniform %LightDataUBO
+  %lightData = OpVariable %_ptr_Uniform_LightDataUBO Uniform
+%SceneDataBuffer_0 = OpTypeStruct %mat4v4float %mat4v4float %mat4v4float %v3float %float
+%_ptr_StorageBuffer_SceneDataBuffer_0 = OpTypePointer StorageBuffer %SceneDataBuffer_0
+%sceneDataBuffer = OpVariable %_ptr_StorageBuffer_SceneDataBuffer_0 StorageBuffer
+        %149 = OpTypeImage %float 2D 1 1 0 1 Unknown
+        %150 = OpTypeSampledImage %149
+%_ptr_UniformConstant_150 = OpTypePointer UniformConstant %150
+  %shadowMap = OpVariable %_ptr_UniformConstant_150 UniformConstant
+        %153 = OpTypeImage %float Cube 1 0 0 1 Unknown
+        %154 = OpTypeSampledImage %153
+%_ptr_UniformConstant_154 = OpTypePointer UniformConstant %154
+%samplerCubeMap = OpVariable %_ptr_UniformConstant_154 UniformConstant
+%_ptr_UniformConstant_121 = OpTypePointer UniformConstant %121
+%samplerBRDFLUT = OpVariable %_ptr_UniformConstant_121 UniformConstant
+%_ptr_UniformConstant_126 = OpTypePointer UniformConstant %126
+%samplerPrefilteredMap = OpVariable %_ptr_UniformConstant_126 UniformConstant
+%irradianceMap = OpVariable %_ptr_UniformConstant_126 UniformConstant
+       %main = OpFunction %void None %3
+          %5 = OpLabel
+          %v = OpVariable %_ptr_Function_Vertex Function
+%worldPosition = OpVariable %_ptr_Function_v4float Function
+         %30 = OpAccessChain %_ptr_PushConstant__ptr_PhysicalStorageBuffer_VertexBuffer %PushConstants %int_2
+         %31 = OpLoad %_ptr_PhysicalStorageBuffer_VertexBuffer %30
+         %35 = OpLoad %int %gl_VertexIndex
+         %37 = OpAccessChain %_ptr_PhysicalStorageBuffer_Vertex_0 %31 %int_0 %35
+         %38 = OpLoad %Vertex_0 %37 Aligned 16
+         %39 = OpCompositeExtract %v3float %38 0
+         %41 = OpAccessChain %_ptr_Function_v3float %v %int_0
+               OpStore %41 %39
+         %42 = OpCompositeExtract %v3float %38 1
+         %44 = OpAccessChain %_ptr_Function_v3float %v %int_1
+               OpStore %44 %42
+         %45 = OpCompositeExtract %v2float %38 2
+         %47 = OpAccessChain %_ptr_Function_v2float %v %int_2
+               OpStore %47 %45
+         %48 = OpCompositeExtract %v4float %38 3
+         %51 = OpAccessChain %_ptr_Function_v4float %v %int_3
+               OpStore %51 %48
+         %52 = OpCompositeExtract %v4float %38 4
+         %54 = OpAccessChain %_ptr_Function_v4float %v %int_4
+               OpStore %54 %52
+         %57 = OpAccessChain %_ptr_PushConstant_mat4v4float %PushConstants %int_0
+         %58 = OpLoad %mat4v4float %57
+         %59 = OpAccessChain %_ptr_Function_v3float %v %int_0
+         %60 = OpLoad %v3float %59
+         %62 = OpCompositeExtract %float %60 0
+         %63 = OpCompositeExtract %float %60 1
+         %64 = OpCompositeExtract %float %60 2
+         %65 = OpCompositeConstruct %v4float %62 %63 %64 %float_1
+         %66 = OpMatrixTimesVector %v4float %58 %65
+               OpStore %worldPosition %66
+         %69 = OpAccessChain %_ptr_PushConstant_mat4v4float %PushConstants %int_0
+         %70 = OpLoad %mat4v4float %69
+         %71 = OpExtInst %mat4v4float %1 MatrixInverse %70
+         %72 = OpTranspose %mat4v4float %71
+         %74 = OpCompositeExtract %v4float %72 0
+         %75 = OpVectorShuffle %v3float %74 %74 0 1 2
+         %76 = OpCompositeExtract %v4float %72 1
+         %77 = OpVectorShuffle %v3float %76 %76 0 1 2
+         %78 = OpCompositeExtract %v4float %72 2
+         %79 = OpVectorShuffle %v3float %78 %78 0 1 2
+         %80 = OpCompositeConstruct %mat3v3float %75 %77 %79
+         %81 = OpAccessChain %_ptr_Function_v3float %v %int_1
+         %82 = OpLoad %v3float %81
+         %83 = OpMatrixTimesVector %v3float %80 %82
+               OpStore %outNormal %83
+         %86 = OpAccessChain %_ptr_Function_v4float %v %int_3
+         %87 = OpLoad %v4float %86
+               OpStore %outColor %87
+         %90 = OpAccessChain %_ptr_Function_v2float %v %int_2
+         %91 = OpLoad %v2float %90
+               OpStore %outUV %91
+         %93 = OpAccessChain %_ptr_Function_v4float %v %int_4
+         %94 = OpLoad %v4float %93
+               OpStore %outTangent %94
+         %96 = OpLoad %v4float %worldPosition
+         %97 = OpVectorShuffle %v3float %96 %96 0 1 2
+               OpStore %outPos %97
+        %100 = OpAccessChain %_ptr_PushConstant__ptr_PhysicalStorageBuffer_SceneDataBuffer %PushConstants %int_1
+        %101 = OpLoad %_ptr_PhysicalStorageBuffer_SceneDataBuffer %100
+        %103 = OpAccessChain %_ptr_PhysicalStorageBuffer_mat4v4float %101 %int_0
+        %104 = OpLoad %mat4v4float %103 Aligned 16
+        %105 = OpLoad %v4float %worldPosition
+        %106 = OpMatrixTimesVector %v4float %104 %105
+        %107 = OpVectorShuffle %v3float %106 %106 0 1 2
+               OpStore %outViewPos %107
+        %113 = OpAccessChain %_ptr_PushConstant__ptr_PhysicalStorageBuffer_SceneDataBuffer %PushConstants %int_1
+        %114 = OpLoad %_ptr_PhysicalStorageBuffer_SceneDataBuffer %113
+        %115 = OpAccessChain %_ptr_PhysicalStorageBuffer_mat4v4float %114 %int_2
+        %116 = OpLoad %mat4v4float %115 Aligned 16
+        %117 = OpLoad %v4float %worldPosition
+        %118 = OpMatrixTimesVector %v4float %116 %117
+        %119 = OpAccessChain %_ptr_Output_v4float %_ %int_0
+               OpStore %119 %118
+               OpReturn
+               OpFunctionEnd

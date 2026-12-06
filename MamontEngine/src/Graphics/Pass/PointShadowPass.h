@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Graphics/Pass/RenderPass.h"
+#include "Graphics/Frustum.h"
 
 namespace MamontEngine
 {
@@ -36,6 +37,8 @@ namespace MamontEngine
 
         std::array<AllocatedBuffer, FRAME_OVERLAP> m_Buffer;
         std::array<AllocatedBuffer, FRAME_OVERLAP> m_StagingBuffers;
+
+        std::array<FrustumPlane, MAX_POINT_LIGHT * SHADOW_FACE_NUM> m_FrustumFaces; 
 
         uint32_t m_LightCount{0};
     };

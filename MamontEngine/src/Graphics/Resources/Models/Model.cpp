@@ -9,7 +9,6 @@
 
 #include "Utils/Utilities.h"
 
-
 #include <meshoptimizer.h>
 
 #include "Graphics/Resources/Materials/MaterialAllocator.h"

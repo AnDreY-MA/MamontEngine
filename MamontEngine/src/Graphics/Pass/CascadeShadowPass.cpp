@@ -238,7 +238,7 @@ namespace MamontEngine
 
                         for (const auto &object : inDrawContext.OpaqueSurfaces)
                         {
-                            if (!IsNodeVisible(cameraFrustumPlane, object.Transform, object.SphereBound))
+                            if (!IsNodeVisible(frustumPlane, object.Transform, object.SphereBound))
                                 continue;
 
                             vkCmdBindIndexBuffer(cmd, object.IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
@@ -391,18 +391,23 @@ namespace MamontEngine
         pipelineBuilder.SetLayout(layout);
         pipelineBuilder.SetShaders(vertModule.GetModule(), fragModule.GetModule());
         pipelineBuilder.SetInputTopology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
-        pipelineBuilder.EnableDepthTest(true, VK_COMPARE_OP_LESS_OR_EQUAL);
+        pipelineBuilder.EnableDepthTest(true, VK_COMPARE_OP_LESS);
         pipelineBuilder.SetDepthFormat(inImageFormat);
         pipelineBuilder.SetMultisamplingNone();
-        pipelineBuilder.SetCullMode(VK_CULL_MODE_NONE, VK_FRONT_FACE_COUNTER_CLOCKWISE);
+        pipelineBuilder.SetCullMode(VK_CULL_MODE_BACK_BIT, VK_FRONT_FACE_COUNTER_CLOCKWISE);
         pipelineBuilder.DisableBlending();
         pipelineBuilder.SetDepthBiasEnable(VK_TRUE);
-        pipelineBuilder.EnableDepthClamp(VK_TRUE);
+        //pipelineBuilder.EnableDepthClamp(VK_TRUE);
+        /*pipelineBuilder.AddDynamicState(VK_DYNAMIC_STATE_DEPTH_BIAS);
         pipelineBuilder.AddDynamicState(VK_DYNAMIC_STATE_DEPTH_BIAS);
+        pipelineBuilder.AddDynamicState(VK_DYNAMIC_STATE_DEPTH_BIAS_ENABLE);
+        pipelineBuilder.AddDynamicState(VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE);
+        pipelineBuilder.AddDynamicState(VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE);
+        pipelineBuilder.AddDynamicState(VK_DYNAMIC_STATE_CULL_MODE);*/
 
         VkPipeline shadowPipeline = pipelineBuilder.BuildPipline(device, 0);
+        std::cerr << "[CascadeShadowPass] OpaquePipeline->Pipeline: " << shadowPipeline << std::endl;
 
-        std::cerr << "Direct shadowPipeline: " << shadowPipeline << std::endl;
         std::cerr << "Direct shadowPipeline, Layout: " << layout << std::endl;
 
         m_Pipeline = std::make_unique<PipelineData>(shadowPipeline, layout);

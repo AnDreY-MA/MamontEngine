@@ -1,3 +1,5 @@
+#extension GL_EXT_scalar_block_layout: require
+
 #define MAX_POINT_LIGHT 8
 #define MAX_SPOT_LIGHT 8
 #define SHADOW_FACE_NUM 6
@@ -6,16 +8,16 @@
 
 struct PointLight
 {
-  vec3 Position;
-  float padding0;
+    vec3 Position;
+    float padding0;
 
-  vec3 Color;
-  float padding1;
+    vec3 Color;
+    float padding1;
 
-  float Radius;
-  float Attenuation;
-
-  uint CastShadow;
+    float Radius;
+    float Attenuation;
+    uint CastShadow;
+    float padding2;
 };
 
 struct SpotLight
@@ -35,7 +37,7 @@ struct SpotLight
     uint CastShadow;
 };
 
-struct DirectionLigth
+struct DirectionLight
 {
 	vec3 Color;
     float pad0;
@@ -52,16 +54,16 @@ struct Cascade
 layout(set = 0, binding = 6) uniform samplerCube pointLightShadowSamplers[MAX_POINT_LIGHT];
 layout(set = 0, binding = 7) uniform sampler2D spotShadowMap[MAX_SPOT_LIGHT];
 
-layout(std140, set = 0, binding = 1) uniform LightDataUBO {
-    DirectionLigth DirectLight;
+layout(std430, set = 0, binding = 1) uniform LightDataUBO {
+    DirectionLight DirectLight;
   
-    int IsActive;
+    uint HasDirectionLight;
 
     PointLight PointLights[MAX_POINT_LIGHT];
-    int PointLightNum;
+    uint PointLightNum;
 
     SpotLight SpotLights[MAX_SPOT_LIGHT];
-    int SpotLightNum;
+    uint SpotLightNum;
 
     Cascade Cascades[4]; // Cascade Count
 

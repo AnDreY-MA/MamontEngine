@@ -108,8 +108,7 @@ namespace MamontEngine
     {
         vkb::InstanceBuilder builder;
 
-
-        const auto instRet = builder.set_app_name("Mamont App")
+        const auto instRet = builder.set_app_name("Mamont Engine")
                                      .request_validation_layers(bUseValidationLayers)
                                      //.add_validation_feature_enable(VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT)
                                      //.add_validation_feature_enable(VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT)
@@ -142,16 +141,6 @@ namespace MamontEngine
                 fmt::println("Failed to create debug messenger!");
             }
         }
-        // DebugMessenger                  = vkbInstance.debug_messenger;
-        if (vkbInstance.allocation_callbacks == nullptr)
-        {
-            fmt::println("allocation_callbacks == nullptr");
-        }
-
-        if (!Instance || !DebugMessenger)
-        {
-            fmt::println("m_ContextDevice.Instance || m_ContextDevice.DebugMessenger is NULL");
-        }
 
         inWindow->CreateSurface(Instance, &Surface);
 
@@ -171,7 +160,6 @@ namespace MamontEngine
         };
 
         VkPhysicalDeviceFeatures2 deviceFeatures2{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = nullptr, .features = deviceFeatures};
-
 
         constexpr VkPhysicalDeviceVulkan14Features features14 = {
                 .maintenance5 = VK_TRUE, .maintenance6 = VK_TRUE, .pipelineProtectedAccess = VK_TRUE, .pipelineRobustness = VK_TRUE, .pushDescriptor = VK_TRUE 
@@ -229,7 +217,8 @@ namespace MamontEngine
 
         std::vector<const char *> extensions = {
             VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_KHR_ROBUSTNESS_2_EXTENSION_NAME, VK_KHR_SHADER_NON_SEMANTIC_INFO_EXTENSION_NAME, 
-            VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME, VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME
+            VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME, VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME, 
+            VK_KHR_DEPTH_STENCIL_RESOLVE_EXTENSION_NAME, VK_KHR_SEPARATE_DEPTH_STENCIL_LAYOUTS_EXTENSION_NAME, VK_EXT_DEPTH_CLIP_ENABLE_EXTENSION_NAME
         };
 
 #ifdef PROFILING
@@ -903,7 +892,7 @@ namespace MamontEngine
             samplerInfo.mipLodBias    = 0.0f;
             samplerInfo.maxAnisotropy = 1.0f;
             samplerInfo.minLod        = 0.0f;
-            samplerInfo.maxLod        = 1.0f;
+            samplerInfo.maxLod        = 0.0f;
             samplerInfo.borderColor   = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
             samplerInfo.compareEnable = VK_TRUE;
             samplerInfo.compareOp     = VK_COMPARE_OP_LESS_OR_EQUAL;

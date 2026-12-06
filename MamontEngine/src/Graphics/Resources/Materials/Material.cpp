@@ -4,6 +4,7 @@ namespace MamontEngine
 {
     Material::~Material()
     {
+        
     }
     Material::Material(Material&& other)
     {

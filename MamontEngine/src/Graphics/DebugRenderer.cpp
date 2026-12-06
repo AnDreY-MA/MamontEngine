@@ -95,6 +95,8 @@ namespace MamontEngine
                 pipelineBuilder.SetMultisamplingNone();
                 pipelineBuilder.m_DepthStencil.depthWriteEnable = VK_FALSE;
                 s_DebugDrawPipeline                             = std::make_unique<PipelineData>(pipelineBuilder.BuildPipline(device), debugLayout);
+
+                std::cerr << "DebugDrawPipeline: " << s_DebugDrawPipeline->Pipeline << std::endl;
             }
 
             {
@@ -140,6 +142,8 @@ namespace MamontEngine
                 s_PointBuffer.Create(sizeof(DebugPoint) * MAX_DEBUG_POINT_COUNT,
                                      VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
                                      VMA_MEMORY_USAGE_CPU_TO_GPU);
+                std::cerr << "s_PointPipeline: " << s_PointPipeline->Pipeline << std::endl;
+
             }
         }
 

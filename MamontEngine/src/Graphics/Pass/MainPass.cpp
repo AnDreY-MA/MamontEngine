@@ -56,6 +56,7 @@ namespace MamontEngine
 
         const auto materialBufferAddress{MaterialAllocator::GetBufferAddess()};
 
+
         const auto draw = [&](const RenderObject &r, VkPipelineLayout layout) -> void
         {
             vkCmdBindIndexBuffer(cmd, r.IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
@@ -163,8 +164,8 @@ namespace MamontEngine
         const VkPipeline opaquePipeline = pipelineBuilder.BuildPipline(device);
         m_OpaquePipeline                = std::make_unique<PipelineData>(opaquePipeline, newLayout, opacPipelineCache);
 
-        std::cerr << "OpaquePipeline->Pipeline: " << m_OpaquePipeline->Pipeline << std::endl;
-        std::cerr << "OpaquePipeline->Pipeline, newLayout: " << newLayout << std::endl;
+        std::cerr << "[MainPass] OpaquePipeline->Pipeline: " << m_OpaquePipeline->Pipeline << std::endl;
+        std::cerr << "[MainPass] OpaquePipeline->Pipeline, newLayout: " << newLayout << std::endl;
 
 
         // Transparent

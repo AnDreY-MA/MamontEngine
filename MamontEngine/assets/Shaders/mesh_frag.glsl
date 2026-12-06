@@ -54,8 +54,8 @@ vec3 CalculalteNormal(uint hasNormalMap)
 
 void main()
 {
-    MaterialBuffer matbuffer = MaterialBuffer(PushConstants.materialBuffer + PushConstants.materialIndex);
-    const MaterialData materialData = matbuffer.materials;
+    MaterialBuffer matbuffer = MaterialBuffer(PushConstants.materialBuffer);
+    const MaterialData materialData = matbuffer.materials[PushConstants.materialIndex];
 
     const vec3 N = CalculalteNormal(materialData.NormalTextureIndex);
 
@@ -76,7 +76,7 @@ void main()
     vec3 lightColor = vec3(0.0);
 
     // Direction Light
-    if (bool(lightData.IsActive))
+    if (bool(lightData.HasDirectionLight))
     {
         uint cascadeIndex = 0;
         for (uint i = 0; i < SHADOW_MAP_CASCADE_COUNT - 1; ++i)
@@ -94,7 +94,8 @@ void main()
 
         const vec4 shadowCoord = (biasMat * lightData.Cascades[cascadeIndex].ProjView) * vec4(inPos, 1.0);
 
-        const float shadow = filterPCF(shadowMap,  shadowCoord / shadowCoord.w, cascadeIndex);
+        const float shadow = filterPCF(shadowMap, shadowCoord.xy, shadowCoord.z, cascadeIndex);
+        //filterPCF(shadowMap,  shadowCoord / shadowCoord.w, cascadeIndex);
         float atten = 1.0;
         lightColor +=
             (GetLightContribution(pbrData, N, viewDirection, l, H, lightData.DirectLight.Color)) * ( atten * dotNL * shadow);
