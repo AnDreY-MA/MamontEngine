@@ -111,17 +111,13 @@ namespace MamontEditor
         icons_config.PixelSnapH       = true;
         icons_config.GlyphMinAdvanceX = 13.0f;
 
-        //ImGui::LoadIniSettingsFromDisk(panelsIni.c_str());
-
-        fmt::println("Editor init");
-
         m_Panels.reserve(5);
         AddPanel<SceneHierarchyPanel>();
         AddPanel<InspectorPanel>();
         AddPanel<StatisticsPanel>();
         AddPanel<LogPanel>();
         AddPanel<FileBrowserPanel>();
-        //AddPanel<ViewportPanel>();
+        AddPanel<ViewportPanel>();
         REGISTERPANEL(SceneHierarchyPanel);
         REGISTERPANEL(InspectorPanel);
         REGISTERPANEL(StatisticsPanel);
@@ -137,13 +133,14 @@ namespace MamontEditor
     void Editor::Deactivate()
     {
         m_Panels.clear();
-        ImGui_ImplVulkan_RemoveTexture(m_DrawImage);
-
     }
 
     void Editor::Resize()
     {
-
+        if (auto viewport = GetPanel<ViewportPanel>(); viewport)
+        {
+            viewport->Resize();
+        }
     }
 
     void Editor::Begin()
@@ -151,13 +148,6 @@ namespace MamontEditor
         ImGui_ImplVulkan_NewFrame();
 
         ImGui_ImplSDL3_NewFrame();
-
-        if (m_DrawImage == VK_NULL_HANDLE)
-        {
-            auto &contextDevice = MamontEngine::MEngine().Get().GetContextDevice();
-            m_DrawImage = ImGui_ImplVulkan_AddTexture(
-                    contextDevice.ImGuiSceneSampler, contextDevice.DrawImage.ImageView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-        }
 
         ImGui::NewFrame();
         ImGui::DockSpaceOverViewport(ImGui::GetID("MyDockSpace"), ImGui::GetMainViewport(), ImGuiDockNodeFlags_PassthruCentralNode);
@@ -205,7 +195,7 @@ namespace MamontEditor
 
         DrawMainPanel();
 
-        DrawViewport();
+        //DrawViewport();
 
         std::vector<uint32_t> idPanelsDelete;
         
@@ -314,76 +304,6 @@ namespace MamontEditor
 
     }
 
-    void Editor::DrawViewport()
-    {
-        using namespace MamontEngine;
-
-        if (m_DrawImage == VK_NULL_HANDLE)
-        {
-            auto &contextDevice = MEngine::Get().GetContextDevice();
-            m_DrawImage =
-                    ImGui_ImplVulkan_AddTexture(contextDevice.ImGuiSceneSampler, contextDevice.DrawImage.ImageView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-        }
-        static ImGuizmo::OPERATION operation = ImGuizmo::TRANSLATE;
-        static ImGuizmo::MODE      mode      = ImGuizmo::WORLD;
-
-        
-        if (!ImGui::IsMouseDown(ImGuiMouseButton_Right))
-        {
-            if (ImGui::IsKeyPressed(ImGuiKey_Q))
-            {
-                operation = ImGuizmo::TRANSLATE;
-            }
-            if (ImGui::IsKeyPressed(ImGuiKey_W))
-            {
-                operation = ImGuizmo::ROTATE;
-            }
-            if (ImGui::IsKeyPressed(ImGuiKey_E))
-            {
-                operation = ImGuizmo::SCALE;
-            }
-        }
-        
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-        ImGui::Begin("Viewport", nullptr, ImGuiWindowFlags_NoScrollbar);
-
-        const ImVec2 viewportPos  = ImGui::GetCursorScreenPos();
-        const ImVec2 viewportSize = ImGui::GetMainViewport()->Size;
-        ImGui::Image((ImTextureID)m_DrawImage, viewportSize);
-        
-        if (auto selectedEntity = GetPanel<SceneHierarchyPanel>()->GetSelectedEntity(); selectedEntity)
-        {
-            ImGuizmo::SetOrthographic(false);
-
-            ImGuizmo::SetDrawlist(ImGui::GetWindowDrawList());
-            ImGuizmo::SetRect(viewportPos.x, viewportPos.y, viewportSize.x, viewportSize.y);
-            
-            const auto camera = MEngine::Get().GetSceneRenderer()->GetCamera();
-            auto      &registry = MEngine::Get().GetScene()->GetRegistry();
-
-            const glm::mat4 camerView       = camera->GetViewMatrix();
-            glm::mat4 cameraProjection = camera->GetProjection();
-            cameraProjection[1][1] *= -1.f;
-
-            auto &transformComponent = selectedEntity.GetComponent<TransformComponent>();
-
-            float delta[16];
-
-            auto transformMatrix = transformComponent.Matrix();
-
-            if (ImGuizmo::Manipulate(glm::value_ptr(camerView), glm::value_ptr(cameraProjection), operation, mode, glm::value_ptr(transformMatrix), delta))
-            {
-                registry.patch<TransformComponent>(selectedEntity, [transformMatrix](TransformComponent &transform) { 
-                    transform.SetMatrix(transformMatrix);
-                    transform.SetDirty(true); 
-                });
-            }
-            
-        }
-
-        ImGui::End();
-        ImGui::PopStyleVar();
-    }
 
     void Editor::PickObject(const ImVec2 &inMousePostion)
     {

@@ -26,6 +26,7 @@ vec3 CalculalteNormal(uint hasNormalMap)
   {
     return normalize(inNormal);
   }
+
   const vec4 texel = texture(bindlessTextures[nonuniformEXT(hasNormalMap)], inUV);
   vec3 tangent_normal = texel.xyz;
   if (texel.w > 0.999)
@@ -69,7 +70,7 @@ void main()
 
     const vec4 metallicRoughness = texture(bindlessTextures[nonuniformEXT(materialData.MetalRoughTextureIndex)], inUV);
     const float metallic = metallicRoughness.b * materialData.metallicFactor;
-    const float roughness = clamp(metallicRoughness.g * materialData.roughnessFactor, 0.089, 1.0);
+    const float roughness = clamp(metallicRoughness.g * materialData.roughnessFactor, 0.045, 1.0);
 
     const PBRData pbrData = SetupPBRData(albedo, metallic, roughness, N);
 

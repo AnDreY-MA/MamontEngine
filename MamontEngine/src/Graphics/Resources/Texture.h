@@ -24,6 +24,7 @@ namespace MamontEngine
         VmaAllocationInfo Info;
         VkExtent3D        ImageExtent{0, 0, 0};
         VkFormat          ImageFormat{VK_FORMAT_UNDEFINED};
+        VkImageLayout     Layout{VK_IMAGE_LAYOUT_UNDEFINED};
 
         void Load(const void             *inData,
                   const VkExtent3D &inSize,
@@ -49,11 +50,11 @@ namespace MamontEngine
             return info;
         }
 
-        inline void SetBindId(uint32_t id){ m_Id = id; }
-        inline uint32_t GetBindID() const { return m_Id; }
+        inline void SetBindId(uint32_t id){ m_BindId = id; }
+        inline uint32_t GetBindID() const { return m_BindId; }
 
     private:
-        uint32_t m_Id{0};
+        uint32_t m_BindId{0};
     };
 
     Texture *LoadCubeMapTexture(const std::string &inFileName, VkFormat inFormat);

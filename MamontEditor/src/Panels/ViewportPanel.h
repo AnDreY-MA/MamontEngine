@@ -9,14 +9,15 @@ namespace MamontEditor
     public:
         explicit ViewportPanel(const std::string &inName = "Viewport");
 
-        ~ViewportPanel() = default;
+        ~ViewportPanel();
 
         virtual void GuiRender() override;
 
         virtual bool IsHovered() const override;
 
+        void Resize();
+
     private:
-        VkDescriptorSet m_TextureDescriptor{VK_NULL_HANDLE};
-        VkSampler       m_TextureSampler{VK_NULL_HANDLE};
+        VkDescriptorSet m_DrawImage{VK_NULL_HANDLE};
     };
 } // namespace MamontEditor

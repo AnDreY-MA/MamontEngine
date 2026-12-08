@@ -9,7 +9,7 @@ layout(push_constant) uniform PushConstants {
 	uint numSamples;
 } pushConsts;
 
-layout (location = 0) out vec3 outUVW;
+layout (location = 0) out vec3 outPos;
 
 out gl_PerVertex {
 	vec4 gl_Position;
@@ -18,6 +18,6 @@ out gl_PerVertex {
 void main() 
 {
 	const Vertex v = pushConsts.vertexBuffer.vertices[gl_VertexIndex];
-	outUVW = v.position;
+	outPos = v.position;
 	gl_Position = pushConsts.mvp * vec4(v.position, 1.0);
 }

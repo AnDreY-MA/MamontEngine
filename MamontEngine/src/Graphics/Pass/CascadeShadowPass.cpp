@@ -269,10 +269,8 @@ namespace MamontEngine
                         VK_CHECK(vkEndCommandBuffer(cmd));
                     });
         }
-        //std::this_thread::sleep_for(std::chrono::nanoseconds(1));
-        //ME_LOG(LogCascadeShadowPass, Info, "Cascade jobs submitted");
+
         JobSystem::Wait(cascadeContext);
-        //ME_LOG(LogCascadeShadowPass, Info, "Cascade jobs completed");
 
         timer.Update();
     }
@@ -397,13 +395,7 @@ namespace MamontEngine
         pipelineBuilder.SetCullMode(VK_CULL_MODE_BACK_BIT, VK_FRONT_FACE_COUNTER_CLOCKWISE);
         pipelineBuilder.DisableBlending();
         pipelineBuilder.SetDepthBiasEnable(VK_TRUE);
-        //pipelineBuilder.EnableDepthClamp(VK_TRUE);
-        /*pipelineBuilder.AddDynamicState(VK_DYNAMIC_STATE_DEPTH_BIAS);
         pipelineBuilder.AddDynamicState(VK_DYNAMIC_STATE_DEPTH_BIAS);
-        pipelineBuilder.AddDynamicState(VK_DYNAMIC_STATE_DEPTH_BIAS_ENABLE);
-        pipelineBuilder.AddDynamicState(VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE);
-        pipelineBuilder.AddDynamicState(VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE);
-        pipelineBuilder.AddDynamicState(VK_DYNAMIC_STATE_CULL_MODE);*/
 
         VkPipeline shadowPipeline = pipelineBuilder.BuildPipline(device, 0);
         std::cerr << "[CascadeShadowPass] OpaquePipeline->Pipeline: " << shadowPipeline << std::endl;

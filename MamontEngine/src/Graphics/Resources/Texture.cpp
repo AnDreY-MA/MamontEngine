@@ -48,7 +48,7 @@ namespace MamontEngine
         ImmediateContext::ImmediateSubmit(
                 [&](VkCommandBuffer cmd)
                 {
-                    VkUtil::transition_image(cmd, Image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+                    VkUtil::transition_image(cmd, *this, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 
                     const VkImageSubresourceLayers subresource{
                             .aspectMask     = VK_IMAGE_ASPECT_COLOR_BIT,
@@ -68,7 +68,7 @@ namespace MamontEngine
                     }
                     else
                     {
-                        VkUtil::transition_image(cmd, Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                        VkUtil::transition_image(cmd, *this, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
                     }
                 });
 
@@ -84,6 +84,8 @@ namespace MamontEngine
         {
             return;
         }
+
+        TextureManager::GetInstance().RemoveTexture(m_BindId);
 
         if (Sampler != VK_NULL_HANDLE)
         {
@@ -129,8 +131,11 @@ namespace MamontEngine
             img_info.mipLevels = static_cast<uint32_t>(std::floor(std::log2(std::max(inSize.width, inSize.height)))) + 1;
         }
 
+        else
+            img_info.mipLevels = 1;
+
         constexpr auto allocinfo =
-                VmaAllocationCreateInfo{.usage = VMA_MEMORY_USAGE_GPU_ONLY, .requiredFlags = VkMemoryPropertyFlags(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)};
+                VmaAllocationCreateInfo{.usage = VMA_MEMORY_USAGE_GPU_ONLY};
 
         VK_CHECK(vmaCreateImage(Allocator::GetAllocator(), &img_info, &allocinfo, &Image, &Allocation, &Info));
 
@@ -140,12 +145,10 @@ namespace MamontEngine
         VkImageViewType viewType = arrayLayers > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D;
         if (inCreateFlags & VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT)
         {
-            viewType = VK_IMAGE_VIEW_TYPE_CUBE;
+            viewType = arrayLayers > 1 ? VK_IMAGE_VIEW_TYPE_CUBE_ARRAY : VK_IMAGE_VIEW_TYPE_CUBE;
         }
 
-        uint32_t mipLevels = inIsMipMapped ? (img_info.mipLevels > 1 ? img_info.mipLevels : 1) : 1;
-
-        const VkImageViewCreateInfo view_info = vkinit::imageviewCreateInfo(inFormat, Image, aspectFlag, mipLevels, arrayLayers, viewType);
+        const VkImageViewCreateInfo view_info = vkinit::imageviewCreateInfo(inFormat, Image, aspectFlag, img_info.mipLevels, arrayLayers, viewType);
 
         VK_CHECK(vkCreateImageView(device, &view_info, nullptr, &ImageView));
 
@@ -337,8 +340,7 @@ namespace MamontEngine
         imageInfo.samples                           = VK_SAMPLE_COUNT_1_BIT;
         imageInfo.tiling                            = VK_IMAGE_TILING_OPTIMAL;
         imageInfo.flags                             = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
-        constexpr VmaAllocationCreateInfo allocInfo = {.usage         = VMA_MEMORY_USAGE_GPU_ONLY,
-                                                       .requiredFlags = VkMemoryPropertyFlags(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)};
+        constexpr VmaAllocationCreateInfo allocInfo = {.usage         = VMA_MEMORY_USAGE_GPU_ONLY};
 
         VK_CHECK(vmaCreateImage(Allocator::GetAllocator(), &imageInfo, &allocInfo, &newTexture->Image, &newTexture->Allocation, &newTexture->Info));
 
@@ -360,15 +362,16 @@ namespace MamontEngine
         samplerCreateInfo.addressModeV        = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         samplerCreateInfo.addressModeW        = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         samplerCreateInfo.minLod              = 0.0f;
-        samplerCreateInfo.maxLod              = static_cast<float>(numMips);
+        samplerCreateInfo.maxLod              = static_cast<float>(numMips - 1);
         samplerCreateInfo.borderColor         = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
         VK_CHECK(vkCreateSampler(device, &samplerCreateInfo, nullptr, &newTexture->Sampler));
 
         struct
         {
             VkImage        Image{VK_NULL_HANDLE};
+            VmaAllocation  Allocation{VK_NULL_HANDLE};
+            VmaAllocationInfo Info;
             VkImageView    View{VK_NULL_HANDLE};
-            VkDeviceMemory Memory{VK_NULL_HANDLE};
         } offscreen{};
         // Offscreen framebuffer
         {
@@ -379,18 +382,8 @@ namespace MamontEngine
             imageInfo.tiling            = VK_IMAGE_TILING_OPTIMAL;
             imageInfo.initialLayout     = VK_IMAGE_LAYOUT_UNDEFINED;
             imageInfo.sharingMode       = VK_SHARING_MODE_EXCLUSIVE;
-            VK_CHECK(vkCreateImage(device, &imageInfo, nullptr, &offscreen.Image));
-
-            std::cerr << "------"
-                      << "OFFSCREEN, PREFILT, IMAGE: " << offscreen.Image << "\n";
-
-            VkMemoryAllocateInfo memAlloc = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .pNext = nullptr};
-            VkMemoryRequirements memReqs;
-            vkGetImageMemoryRequirements(device, offscreen.Image, &memReqs);
-            memAlloc.allocationSize  = memReqs.size;
-            memAlloc.memoryTypeIndex = Utils::GetMemoryType(PhysicalDevice::GetDevice(), memReqs.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-            VK_CHECK(vkAllocateMemory(device, &memAlloc, nullptr, &offscreen.Memory));
-            VK_CHECK(vkBindImageMemory(device, offscreen.Image, offscreen.Memory, 0));
+            constexpr VmaAllocationCreateInfo allocOffscreenInfo = {.usage = VMA_MEMORY_USAGE_GPU_ONLY, .requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT};
+            VK_CHECK(vmaCreateImage(Allocator::GetAllocator(), &imageInfo, &allocOffscreenInfo, &offscreen.Image, & offscreen.Allocation, &offscreen.Info));
 
             VkImageViewCreateInfo colorImageView           = vkinit::imageviewCreateInfo(format, offscreen.Image, VK_IMAGE_ASPECT_COLOR_BIT);
             colorImageView.viewType                        = VK_IMAGE_VIEW_TYPE_2D;
@@ -429,7 +422,7 @@ namespace MamontEngine
 
         const VkDescriptorPoolCreateInfo descriptorPoolInfo = VkDescriptorPoolCreateInfo{.sType         = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
                                                                                          .pNext         = nullptr,
-                                                                                         .maxSets       = 2,
+                                                                                         .maxSets       = 1,
                                                                                          .poolSizeCount = static_cast<uint32_t>(poolSizes.size()),
                                                                                          .pPoolSizes    = poolSizes.data()};
 
@@ -457,12 +450,12 @@ namespace MamontEngine
         writeDescriptorSet.pImageInfo = &descImageInfo;
         vkUpdateDescriptorSets(device, 1, &writeDescriptorSet, 0, nullptr);
 
-        struct PushBlock
+        struct alignas(16) PushBlock
         {
             glm::mat4       MVP;
             VkDeviceAddress VertexBuffer{0};
             float           Roughness  = 0.f;
-            uint32_t        NumSamples = 32u;
+            uint32_t        NumSamples = 32;
         } pushBlock;
         pushBlock.VertexBuffer = vertexAddress;
 
@@ -517,11 +510,6 @@ namespace MamontEngine
             std::cerr << "PrefilteredCube pipeline: " << pipeline << std::endl;
         }
 
-        
-
-        VkClearValue clearValues[1]{};
-        clearValues[0].color = {{0.0f, 0.0f, 0.2f, 0.0f}};
-
         const std::array<glm::mat4, 6> matrices = {
                 // POSITIVE_X
                 glm::rotate(glm::rotate(glm::mat4(1.0f), glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.0f)), glm::radians(180.0f), glm::vec3(1.0f, 0.0f, 0.0f)),
@@ -543,15 +531,15 @@ namespace MamontEngine
         scissor.offset.x      = 0;
         scissor.offset.y      = 0;
 
-        VkImageSubresourceRange subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT};
-        subresourceRange.baseMipLevel            = 0;
-        subresourceRange.levelCount              = numMips;
-        subresourceRange.layerCount              = 6;
+        const VkImageSubresourceRange subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+            .baseMipLevel            = 0,
+            .levelCount              = numMips,
+            .layerCount              = 6
+        };
 
         constexpr VkClearValue          clearColor      = {.color = {0.0f, 0.0f, 0.0f, 0.0f}};
         constexpr VkClearValue          clearDepth      = {.depthStencil = {1.0f, 0}};
         const VkRenderingAttachmentInfo colorAttachment = vkinit::attachment_info(offscreen.View, &clearColor);
-        const VkRenderingInfo           renderInfo      = vkinit::rendering_info(VkExtent2D{dim, dim}, &colorAttachment, nullptr);
 
         ImmediateContext::ImmediateSubmit(
                 [&](VkCommandBuffer cmd)
@@ -564,13 +552,15 @@ namespace MamontEngine
                         pushBlock.Roughness = static_cast<float>(m) / static_cast<float>(numMips - 1);
                         viewport.width      = static_cast<float>(dim * std::pow(0.5f, m));
                         viewport.height     = static_cast<float>(dim * std::pow(0.5f, m));
-                        vkCmdSetViewport(cmd, 0, 1, &viewport);
-                        vkCmdSetScissor(cmd, 0, 1, &scissor);
+                        
 
                         for (uint32_t f = 0; f < 6; f++)
                         {
-                            vkCmdBeginRendering(cmd, &renderInfo);
+                            const VkRenderingInfo renderInfo = vkinit::rendering_info(VkExtent2D{dim, dim}, &colorAttachment, nullptr);
 
+                            vkCmdBeginRendering(cmd, &renderInfo);
+                            vkCmdSetViewport(cmd, 0, 1, &viewport);
+                            vkCmdSetScissor(cmd, 0, 1, &scissor);
                             pushBlock.MVP = glm::perspective((float)(M_PI / 2.0), 1.0f, 0.1f, 512.0f) * matrices[f];
 
                             vkCmdPushConstants(
@@ -617,9 +607,8 @@ namespace MamontEngine
                             cmd, newTexture->Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, numMips, 6);
                 });
 
-        vkFreeMemory(device, offscreen.Memory, nullptr);
         vkDestroyImageView(device, offscreen.View, nullptr);
-        vkDestroyImage(device, offscreen.Image, nullptr);
+        vmaDestroyImage(Allocator::GetAllocator(), offscreen.Image, offscreen.Allocation);
         vkDestroyDescriptorPool(device, descriptorPool, nullptr);
         vkDestroyDescriptorSetLayout(device, descirptorSetLayout, nullptr);
         vkDestroyPipeline(device, pipeline, nullptr);
@@ -1015,9 +1004,7 @@ namespace MamontEngine
                                                        .requiredFlags = VkMemoryPropertyFlags(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)};
         VK_CHECK(vmaCreateImage(Allocator::GetAllocator(), &imageCreateInfo, &allocInfo, &newTexture->Image, &newTexture->Allocation, &newTexture->Info));
 
-
         // ImageView
-
         VkImageViewCreateInfo imageViewInfo       = vkinit::imageviewCreateInfo(format, newTexture->Image, VK_IMAGE_ASPECT_COLOR_BIT);
         imageViewInfo.subresourceRange.levelCount = 1;
         imageViewInfo.subresourceRange.layerCount = 1;
@@ -1036,65 +1023,6 @@ namespace MamontEngine
         samplerInfo.borderColor         = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
         VK_CHECK(vkCreateSampler(device, &samplerInfo, nullptr, &newTexture->Sampler));
 
-
-        VkAttachmentDescription attDesc = {};
-        // Color attachment
-        attDesc.format                       = format;
-        attDesc.samples                      = VK_SAMPLE_COUNT_1_BIT;
-        attDesc.loadOp                       = VK_ATTACHMENT_LOAD_OP_CLEAR;
-        attDesc.storeOp                      = VK_ATTACHMENT_STORE_OP_STORE;
-        attDesc.stencilLoadOp                = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-        attDesc.stencilStoreOp               = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        attDesc.initialLayout                = VK_IMAGE_LAYOUT_UNDEFINED;
-        attDesc.finalLayout                  = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        VkAttachmentReference colorReference = {0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
-
-        VkSubpassDescription subpassDescription = {};
-        subpassDescription.pipelineBindPoint    = VK_PIPELINE_BIND_POINT_GRAPHICS;
-        subpassDescription.colorAttachmentCount = 1;
-        subpassDescription.pColorAttachments    = &colorReference;
-
-        // Use subpass dependencies for layout transitions
-        std::array<VkSubpassDependency, 2> dependencies;
-        dependencies[0].srcSubpass      = VK_SUBPASS_EXTERNAL;
-        dependencies[0].dstSubpass      = 0;
-        dependencies[0].srcStageMask    = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
-        dependencies[0].dstStageMask    = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        dependencies[0].srcAccessMask   = VK_ACCESS_MEMORY_READ_BIT;
-        dependencies[0].dstAccessMask   = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-        dependencies[0].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
-        dependencies[1].srcSubpass      = 0;
-        dependencies[1].dstSubpass      = VK_SUBPASS_EXTERNAL;
-        dependencies[1].srcStageMask    = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        dependencies[1].dstStageMask    = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
-        dependencies[1].srcAccessMask   = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-        dependencies[1].dstAccessMask   = VK_ACCESS_MEMORY_READ_BIT;
-        dependencies[1].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
-
-        VkRenderPass renderPass;
-
-        {
-            VkRenderPassCreateInfo renderPassInfo = {.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO, .pNext = nullptr};
-            renderPassInfo.attachmentCount        = 1;
-            renderPassInfo.pAttachments           = &attDesc;
-            renderPassInfo.subpassCount           = 1;
-            renderPassInfo.pSubpasses             = &subpassDescription;
-            renderPassInfo.dependencyCount        = 2;
-            renderPassInfo.pDependencies          = dependencies.data();
-
-            VK_CHECK(vkCreateRenderPass(device, &renderPassInfo, nullptr, &renderPass));
-        }
-        VkFramebufferCreateInfo frameBufferInfo = {.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, .pNext = nullptr};
-        frameBufferInfo.renderPass              = renderPass;
-        frameBufferInfo.attachmentCount         = 1;
-        frameBufferInfo.pAttachments            = &newTexture->ImageView;
-        frameBufferInfo.width                   = dim;
-        frameBufferInfo.height                  = dim;
-        frameBufferInfo.layers                  = 1;
-
-        VkFramebuffer frameBuffer;
-        VK_CHECK(vkCreateFramebuffer(device, &frameBufferInfo, nullptr, &frameBuffer));
-
         VkDescriptorSetLayout                     descriptorLayout;
         std::vector<VkDescriptorSetLayoutBinding> setLayoutBindings    = {};
         VkDescriptorSetLayoutCreateInfo           descriptorLayoutInfo = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
@@ -1110,7 +1038,7 @@ namespace MamontEngine
         VkDescriptorPoolCreateInfo descriptorPoolInfo = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .pNext = nullptr};
         descriptorPoolInfo.pPoolSizes                 = poolSizes.data();
         descriptorPoolInfo.poolSizeCount              = static_cast<uint32_t>(poolSizes.size());
-        descriptorPoolInfo.maxSets                    = 2;
+        descriptorPoolInfo.maxSets                    = 1;
 
         VkDescriptorPool descriptorPool;
         VK_CHECK(vkCreateDescriptorPool(device, &descriptorPoolInfo, nullptr, &descriptorPool));
@@ -1122,21 +1050,29 @@ namespace MamontEngine
         allocinfo.descriptorSetCount          = 1;
         VK_CHECK(vkAllocateDescriptorSets(device, &allocinfo, &descritporSet));
 
-
         VkPipelineLayout           pipelineLayout;
-        VkPipelineLayoutCreateInfo pipelineLayoutInfo = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .pNext = nullptr};
-        pipelineLayoutInfo.pSetLayouts                = &descriptorLayout;
-        pipelineLayoutInfo.setLayoutCount             = 1;
+        const VkPipelineLayoutCreateInfo pipelineLayoutInfo = {
+                .sType          = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+                .pNext          = nullptr,
+                .setLayoutCount = 1,
+                .pSetLayouts = &descriptorLayout,
+        };
         VK_CHECK(vkCreatePipelineLayout(device, &pipelineLayoutInfo, nullptr, &pipelineLayout));
 
-        const std::vector<VkVertexInputBindingDescription>   vertexInputBindings{};
-        const std::vector<VkVertexInputAttributeDescription> vertexInputAttributes{};
-        const VkPipelineVertexInputStateCreateInfo           vertexInputInfo =
-                vkinit::pipeline_vertex_input_state_create_info(vertexInputBindings, vertexInputAttributes);
+        const std::string vertPath = DEFAULT_ASSETS_DIRECTORY + "Shaders/genbrdflut.vert";
+        const std::string fragPath = DEFAULT_ASSETS_DIRECTORY + "Shaders/genbrdflut.frag";
+
+        ShaderModule vertModule(device, vertPath, EShaderStage::Vertex);
+        ShaderModule fragModule(device, fragPath, EShaderStage::Fragment);
+
+        if (!vertModule.IsValid() || !fragModule.IsValid())
+        {
+            ME_LOG(LogTexture, Error, "genbrdflut shaders is not valid");
+            return nullptr;
+        }
 
         VkPipelines::PipelineBuilder pipelineBuilder;
-        pipelineBuilder.SetVertexInput(vertexInputInfo);
-
+        pipelineBuilder.SetShaders(vertModule.GetModule(), fragModule.GetModule());
         pipelineBuilder.SetInputTopology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
         /*change*/ pipelineBuilder.SetCullMode(VK_CULL_MODE_FRONT_BIT, VK_FRONT_FACE_COUNTER_CLOCKWISE);
         pipelineBuilder.DisableBlending();
@@ -1147,64 +1083,36 @@ namespace MamontEngine
         pipelineBuilder.m_Multisampling.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
         pipelineBuilder.m_Multisampling.flags                = 0;
         pipelineBuilder.SetLayout(pipelineLayout);
-        // pipelineBuilder.AddDynamicState(VK_DYNAMIC_STATE_VIEWPORT);
-        // pipelineBuilder.AddDynamicState(VK_DYNAMIC_STATE_SCISSOR);
         pipelineBuilder.m_Rasterizer.lineWidth = 1.0f;
 
-        const std::string brdflutPath = DEFAULT_ASSETS_DIRECTORY + "Shaders/genbrdflut.frag.spv";
-
-        VkShaderModule brdflutFragShader;
-        if (!VkPipelines::LoadShaderModule(brdflutPath.c_str(), device, &brdflutFragShader))
-        {
-            fmt::println("Error when building the triangle fragment shader module");
-        }
-
-        const std::string brdflutVertexShaderPath = DEFAULT_ASSETS_DIRECTORY + "Shaders/genbrdflut.vert.spv";
-        VkShaderModule    brdflutVertexShader;
-        if (!VkPipelines::LoadShaderModule(brdflutVertexShaderPath.c_str(), device, &brdflutVertexShader))
-        {
-            fmt::println("Error when building the triangle vertex shader module");
-        }
-        pipelineBuilder.SetShaders(brdflutVertexShader, brdflutFragShader);
-
-        VkPipeline pipeline = pipelineBuilder.BuildPipline(device, 1, renderPass);
+        VkPipeline pipeline = pipelineBuilder.BuildPipline(device, 1);
         std::cerr << "BRDFLUT pipeline: " << pipeline << std::endl;
 
-        vkDestroyShaderModule(device, brdflutFragShader, nullptr);
-        vkDestroyShaderModule(device, brdflutVertexShader, nullptr);
-
-        VkClearValue clearValues[1];
-        clearValues[0].color = {{0.f, 0.f, 0.f, 1.0f}};
-
-        VkRenderPassBeginInfo renderPassInfo    = {.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, .pNext = nullptr};
-        renderPassInfo.renderPass               = renderPass;
-        renderPassInfo.renderArea.extent.width  = dim;
-        renderPassInfo.renderArea.extent.height = dim;
-        renderPassInfo.clearValueCount          = 1;
-        renderPassInfo.pClearValues             = clearValues;
-        renderPassInfo.framebuffer              = frameBuffer;
+        constexpr VkClearValue          clearColor      = {.color = {0.0f, 0.0f, 0.0f, 1.0f}};
+        const VkRenderingAttachmentInfo colorAttachment = vkinit::attachment_info(newTexture->ImageView, &clearColor);
 
         ImmediateContext::ImmediateSubmit(
                 [&](VkCommandBuffer cmd)
                 {
-                    vkCmdBeginRenderPass(cmd, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
+                    constexpr VkExtent2D      extent     = VkExtent2D{dim, dim};
+                    const VkRenderingInfo renderInfo = vkinit::rendering_info(extent, &colorAttachment, nullptr);
+                    vkCmdBeginRendering(cmd, &renderInfo);
+
                     constexpr VkViewport viewport = {.width = (float)dim, .height = (float)dim, .minDepth = 0, .maxDepth = 1.0f};
-                    VkRect2D             scissor{};
-                    scissor.extent.width  = dim;
-                    scissor.extent.height = dim;
-                    scissor.offset.x      = 0;
-                    scissor.offset.y      = 0;
+                    constexpr VkRect2D             scissor  = {
+                            .offset = VkOffset2D(0),
+                            .extent = extent
+                    };
+
                     vkCmdSetViewport(cmd, 0, 1, &viewport);
                     vkCmdSetScissor(cmd, 0, 1, &scissor);
                     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
                     vkCmdDraw(cmd, 3, 1, 0, 0);
-                    vkCmdEndRenderPass(cmd);
+                    vkCmdEndRendering(cmd);
                 });
 
         vkDestroyPipeline(device, pipeline, nullptr);
         vkDestroyPipelineLayout(device, pipelineLayout, nullptr);
-        vkDestroyRenderPass(device, renderPass, nullptr);
-        vkDestroyFramebuffer(device, frameBuffer, nullptr);
         vkDestroyDescriptorSetLayout(device, descriptorLayout, nullptr);
         vkDestroyDescriptorPool(device, descriptorPool, nullptr);
 
@@ -1356,8 +1264,7 @@ namespace MamontEngine
 
                                                              const auto *bytes = reinterpret_cast<const stbi_uc *>(array.bytes.data());
 
-                                                             unsigned char *data            = stbi_load_from_memory(bytes + bufferView.byteOffset,
-                                                                                                                    static_cast<int>(array.bytes.size()),
+                                                             unsigned char *data            = stbi_load_from_memory(bytes + bufferView.byteOffset, dataSize,
                                                                                                                     &width,
                                                                                                                     &height,
                                                                                                                     &nrChannels,
@@ -1374,7 +1281,7 @@ namespace MamontEngine
                                                                                   imagesize,
                                                                                   VK_FORMAT_R8G8B8A8_UNORM,
                                                                                   VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-                                                                                  false,
+                                                                                  true,
                                                                                   sampler);
 
                                                                  stbi_image_free(data);

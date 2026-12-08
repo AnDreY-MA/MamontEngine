@@ -121,7 +121,8 @@ namespace MamontEngine
 
             if (m_ContextDevice->IsResizeRequest())
             {
-                m_ContextDevice->ResizeSwapchain(m_Window->Resize());
+                m_Renderer->Resize(m_Window->Resize());
+                
             }
             else
             {

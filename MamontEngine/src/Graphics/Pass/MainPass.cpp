@@ -149,7 +149,7 @@ namespace MamontEngine
 
         VkPipelines::PipelineBuilder pipelineBuilder;
         pipelineBuilder.SetShaders(vertexModule.GetModule(), fragmentModule.GetModule());
-        pipelineBuilder.SetVertexInput(vertexInputInfo);
+        //pipelineBuilder.SetVertexInput({});
         pipelineBuilder.SetInputTopology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
         pipelineBuilder.SetPolygonMode(VK_POLYGON_MODE_FILL);
         pipelineBuilder.SetCullMode(VK_CULL_MODE_BACK_BIT, VK_FRONT_FACE_COUNTER_CLOCKWISE);

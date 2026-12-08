@@ -5,43 +5,107 @@
 #include "Core/ContextDevice.h"
 #include <Graphics/Devices/LogicalDevice.h>
 #include <ImGuizmo.h>
+#include "Editor.h"
+#include <ECS/Components/TransformComponent.h>
 
 namespace MamontEditor
 {
     ViewportPanel::ViewportPanel(const std::string &inName) 
         : EditorPanel(inName)
     {
-        
+
+    }
+
+    ViewportPanel::~ViewportPanel()
+    {
+        ImGui_ImplVulkan_RemoveTexture(m_DrawImage);
     }
 
     void ViewportPanel::GuiRender()
     {
-        constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_MenuBar;
+        using namespace MamontEngine;
 
-        bool hovered = false;
+        if (m_DrawImage == VK_NULL_HANDLE)
+        {
+            return;
+        }
+
+        static ImGuizmo::OPERATION operation = ImGuizmo::TRANSLATE;
+        static ImGuizmo::MODE      mode      = ImGuizmo::WORLD;
+
+        constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar;
 
         auto &ContextDevice = MamontEngine::MEngine::Get().GetContextDevice();
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
         if (OnBegin(flags))
         {
-            if (ImGui::BeginChild("##ChildViewport"))
+            if (!ImGui::IsMouseDown(ImGuiMouseButton_Right))
             {
-                ImGui::Image(ContextDevice.GetCurrentFrame().ViewportDescriptor, ImGui::GetContentRegionAvail());
-                ImGuizmo::SetDrawlist();
-                ImGuizmo::SetRect(ImGui::GetWindowPos().x, ImGui::GetWindowPos().y, ImGui::GetWindowSize().x, ImGui::GetWindowSize().y);
-                hovered = ImGui::IsWindowHovered() && !ImGuizmo::IsUsing();
+                if (ImGui::IsKeyPressed(ImGuiKey_Q))
+                {
+                    operation = ImGuizmo::TRANSLATE;
+                }
+                if (ImGui::IsKeyPressed(ImGuiKey_W))
+                {
+                    operation = ImGuizmo::ROTATE;
+                }
+                if (ImGui::IsKeyPressed(ImGuiKey_E))
+                {
+                    operation = ImGuizmo::SCALE;
+                }
             }
-            
-            ImGui::EndChild();
+
+            const ImVec2 viewportPos  = ImGui::GetCursorScreenPos();
+            const ImVec2 viewportSize = ImGui::GetMainViewport()->Size;
+            ImGui::Image((ImTextureID)m_DrawImage, viewportSize);
+
+            if (auto entitySelected = Editor::Get()->GetSelectedEntity(); entitySelected)
+            {
+                ImGuizmo::SetOrthographic(false);
+
+                ImGuizmo::SetDrawlist(ImGui::GetWindowDrawList());
+                ImGuizmo::SetRect(viewportPos.x, viewportPos.y, viewportSize.x, viewportSize.y);
+
+                const auto camera   = MEngine::Get().GetSceneRenderer()->GetCamera();
+                auto      &registry = MEngine::Get().GetScene()->GetRegistry();
+
+                const glm::mat4 camerView        = camera->GetViewMatrix();
+                glm::mat4       cameraProjection = camera->GetProjection();
+                cameraProjection[1][1] *= -1.f;
+
+                auto &transformComponent = entitySelected.GetComponent<TransformComponent>();
+
+                float delta[16];
+
+                auto transformMatrix = transformComponent.Matrix();
+
+                if (ImGuizmo::Manipulate(glm::value_ptr(camerView), glm::value_ptr(cameraProjection), operation, mode, glm::value_ptr(transformMatrix), delta))
+                {
+                    registry.patch<TransformComponent>(entitySelected,
+                                                       [transformMatrix](TransformComponent &transform)
+                                                       {
+                                                           transform.SetMatrix(transformMatrix);
+                                                           transform.SetDirty(true);
+                                                       });
+                }
+            }
+
         }
 
         ImGui::PopStyleVar(2);
         OnEnd();
 
     }
+    
     bool ViewportPanel::IsHovered() const
     {
         return ImGui::IsWindowHovered();
+    }
+
+    void ViewportPanel::Resize()
+    {
+        auto &contextDevice = MamontEngine::MEngine::Get().GetContextDevice();
+        m_DrawImage = ImGui_ImplVulkan_AddTexture(contextDevice.ImGuiSceneSampler, contextDevice.DrawImage.ImageView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     }
 }

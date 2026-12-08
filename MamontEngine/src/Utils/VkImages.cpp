@@ -1,5 +1,6 @@
 ﻿#include "VkImages.h"
 #include "VkInitializers.h"
+#include "Graphics/Resources/Texture.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #include <stb/include/stb_image.h>
@@ -134,6 +135,64 @@ namespace MamontEngine::VkUtil
 
         vkCmdPipelineBarrier2(cmd, &depInfo);
     }
+    void transition_image(VkCommandBuffer cmd, Texture &image, VkImageLayout newLayout, uint32_t mipLevels, uint32_t layerCount)
+    {
+        if (cmd == VK_NULL_HANDLE || image.Image == VK_NULL_HANDLE)
+            return;
+
+        VkImageLayout currentLayout = image.Layout;
+
+        VkImageMemoryBarrier2 imageBarrier{.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2, .pNext = nullptr};
+
+        if (currentLayout == VK_IMAGE_LAYOUT_UNDEFINED && newLayout == VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL)
+        {
+            imageBarrier.srcStageMask  = VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT;
+            imageBarrier.srcAccessMask = 0;
+            imageBarrier.dstStageMask  = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+            imageBarrier.dstAccessMask = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        }
+        else if (currentLayout == VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL && newLayout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL)
+        {
+            imageBarrier.srcStageMask  = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+            imageBarrier.srcAccessMask = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+            imageBarrier.dstStageMask  = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+            imageBarrier.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT;
+        }
+        else if (currentLayout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL && newLayout == VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL)
+        {
+            imageBarrier.srcStageMask  = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+            imageBarrier.srcAccessMask = VK_ACCESS_2_SHADER_READ_BIT;
+            imageBarrier.dstStageMask  = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+            imageBarrier.dstAccessMask = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        }
+        else
+        {
+            imageBarrier.srcStageMask  = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+            imageBarrier.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT | VK_ACCESS_2_MEMORY_READ_BIT;
+            imageBarrier.dstStageMask  = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+            imageBarrier.dstAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT | VK_ACCESS_2_MEMORY_READ_BIT;
+        }
+
+        imageBarrier.oldLayout = currentLayout;
+        imageBarrier.newLayout = newLayout;
+
+        const VkImageAspectFlags aspectMask = (newLayout == VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL || newLayout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL ||
+                 newLayout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL)
+                        ? VK_IMAGE_ASPECT_DEPTH_BIT
+                        : VK_IMAGE_ASPECT_COLOR_BIT;
+
+        imageBarrier.subresourceRange            = vkinit::image_subresource_range(aspectMask);
+        imageBarrier.subresourceRange.levelCount = mipLevels;
+        imageBarrier.subresourceRange.layerCount = layerCount;
+        imageBarrier.image                       = image.Image;
+
+        const VkDependencyInfo depInfo = {
+                .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .pNext = nullptr, .imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &imageBarrier};
+
+        vkCmdPipelineBarrier2(cmd, &depInfo);
+
+        image.Layout = newLayout;
+    }
     void PipelineBarrier(VkCommandBuffer cmd, VkImage image, VkImageLayout currentLayout, VkImageLayout newLayout)
     {
         const VkImageAspectFlags aspectMask = (currentLayout == VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL || newLayout == VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL ||
@@ -199,8 +258,7 @@ namespace MamontEngine::VkUtil
     //> mipgen
     void generate_mipmaps(VkCommandBuffer cmd, VkImage image, VkExtent2D imageSize)
     {
-        const int mipLevels = int(std::floor(std::log2(std::max(imageSize.width, imageSize.height)))) + 1;
-        const VkExtent2D         halfSize   = {.width = imageSize.width / 2, .height = imageSize.height / 2};
+        const int                    mipLevels  = int(std::floor(std::log2(std::max(imageSize.width, imageSize.height)))) + 1;
         constexpr VkImageAspectFlags aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 
         for (int mip = 0; mip < mipLevels; mip++)
@@ -228,25 +286,26 @@ namespace MamontEngine::VkUtil
 
             if (mip < mipLevels - 1)
             {
+                VkExtent2D halfSize = {.width = imageSize.width / 2, .height = imageSize.height / 2};
+                if (halfSize.width < 1)
+                    halfSize.width = 1;
+                if (halfSize.height < 1)
+                    halfSize.height = 1;
+
                 VkImageBlit2 blitRegion{.sType = VK_STRUCTURE_TYPE_IMAGE_BLIT_2, .pNext = nullptr};
 
-                blitRegion.srcOffsets[1].x = imageSize.width;
-                blitRegion.srcOffsets[1].y = imageSize.height;
-                blitRegion.srcOffsets[1].z = 1;
-
-                blitRegion.dstOffsets[1].x = halfSize.width;
-                blitRegion.dstOffsets[1].y = halfSize.height;
-                blitRegion.dstOffsets[1].z = 1;
+                blitRegion.srcOffsets[1] = {static_cast<int32_t>(imageSize.width), static_cast<int32_t>(imageSize.height), 1};
+                blitRegion.dstOffsets[1] = {static_cast<int32_t>(halfSize.width), static_cast<int32_t>(halfSize.height), 1};
 
                 blitRegion.srcSubresource.aspectMask     = VK_IMAGE_ASPECT_COLOR_BIT;
+                blitRegion.srcSubresource.mipLevel       = mip;
                 blitRegion.srcSubresource.baseArrayLayer = 0;
                 blitRegion.srcSubresource.layerCount     = 1;
-                blitRegion.srcSubresource.mipLevel       = mip;
 
                 blitRegion.dstSubresource.aspectMask     = VK_IMAGE_ASPECT_COLOR_BIT;
+                blitRegion.dstSubresource.mipLevel       = mip + 1;
                 blitRegion.dstSubresource.baseArrayLayer = 0;
                 blitRegion.dstSubresource.layerCount     = 1;
-                blitRegion.dstSubresource.mipLevel       = mip + 1;
 
                 VkBlitImageInfo2 blitInfo{.sType = VK_STRUCTURE_TYPE_BLIT_IMAGE_INFO_2, .pNext = nullptr};
                 blitInfo.dstImage       = image;

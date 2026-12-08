@@ -1,7 +1,13 @@
 #pragma once
 
+namespace MamontEngine
+{
+    class Texture;
+}
+
 namespace MamontEngine::VkUtil
 {
+
     void transition_image(VkCommandBuffer cmd,
                           VkImage         image,
                           VkImageLayout   currentLayout,
@@ -16,6 +22,12 @@ namespace MamontEngine::VkUtil
                           VkImageAspectFlags aspectFlags = 0,
                           uint32_t           mipLevels   = VK_REMAINING_MIP_LEVELS,
                           uint32_t           layerCount  = VK_REMAINING_ARRAY_LAYERS);
+
+    void transition_image(VkCommandBuffer    cmd,
+                                 Texture& image,
+                                 VkImageLayout      newLayout,
+                                 uint32_t           mipLevels   = VK_REMAINING_MIP_LEVELS,
+                                 uint32_t           layerCount  = VK_REMAINING_ARRAY_LAYERS);
 
     void PipelineBarrier(VkCommandBuffer cmd, VkImage image, VkImageLayout currentLayout, VkImageLayout newLayout);
 

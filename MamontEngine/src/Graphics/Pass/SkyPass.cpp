@@ -16,7 +16,7 @@ namespace MamontEngine
 {
     SkyPass::SkyPass()
     {
-        const std::string cubePath = DEFAULT_ASSETS_DIRECTORY + "cube.glb";
+        const std::string cubePath = DEFAULT_ASSETS_DIRECTORY + "Models/cube.glb";
 
         m_Skybox = std::make_unique<Model>(0, cubePath);
         m_Skybox->CollectDraws(m_SkyboxContext, {});
@@ -27,8 +27,6 @@ namespace MamontEngine
         MEngine::Get().GetContextDevice().CreatePrefilteredCubeTexture(vertexAddress,
                                                                        [object](VkCommandBuffer cmd)
                                                                        {
-                                                                           constexpr VkDeviceSize offsets[1] = {0};
-
                                                                            vkCmdBindIndexBuffer(cmd, object.IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
 
                                                                            vkCmdDrawIndexed(cmd, object.IndexCount, 1, object.FirstIndex, 0, 0);

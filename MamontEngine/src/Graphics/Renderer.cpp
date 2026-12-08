@@ -127,12 +127,7 @@ namespace MamontEngine
         const VkCommandBufferBeginInfo cmdBeginInfo = vkinit::command_buffer_begin_info(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
         VK_CHECK(vkBeginCommandBuffer(cmd, &cmdBeginInfo));
 
-        VkUtil::PipelineBarrier(cmd, m_DeviceContext.DrawImage.Image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-        VkUtil::transition_image(
-                cmd, m_DeviceContext.DepthImage.Image, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
-
-        VkCommandBuffer skyCommandBuffer = currentFrame.BackgroundBuffer;
-        m_SkyPass->Render(cmd, currentFrame.GlobalDescriptor, m_DeviceContext.DrawImage, m_DeviceContext.DepthImage);
+        // ImGui
 
         std::vector<VkCommandBuffer> secondaryBuffers;
 
@@ -140,12 +135,35 @@ namespace MamontEngine
             lightData.HasDirectionLight || lightData.PointLightingCount > 0 || lightData.SpotLightCount > 0)
         {
             JobSystem::Execute(m_ContextPasses,
-                               [this, currentFrame, &secondaryBuffers](const JobSystem::JobDispatchArgs &args)
-                {
-                    RenderShadows(secondaryBuffers);
-                });
+                               [this, currentFrame, &secondaryBuffers](const JobSystem::JobDispatchArgs &args) { RenderShadows(secondaryBuffers); });
         }
 
+
+        VkUtil::PipelineBarrier(cmd, m_DeviceContext.DrawImage.Image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+
+        VkCommandBuffer uiCommandBuffer = currentFrame.UICommandBuffer;
+
+        JobSystem::Execute(m_ContextPasses,
+                           [this, uiCommandBuffer, swapchainImageIndex](const JobSystem::JobDispatchArgs &args)
+                           { 
+                m_ImGuiRenderer->Draw(uiCommandBuffer, m_DeviceContext.Swapchain.GetImageView(swapchainImageIndex), m_DrawExtent); 
+            });
+
+        JobSystem::Wait(m_ContextPasses);
+
+        secondaryBuffers.push_back(uiCommandBuffer);
+
+        vkCmdExecuteCommands(cmd, static_cast<uint32_t>(secondaryBuffers.size()), secondaryBuffers.data());
+
+        VkUtil::PipelineBarrier(cmd, m_DeviceContext.DrawImage.Image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+
+        VkUtil::PipelineBarrier(cmd, m_DeviceContext.DrawImage.Image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        VkUtil::transition_image(
+                cmd, m_DeviceContext.DepthImage.Image, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
+
+        VkCommandBuffer skyCommandBuffer = currentFrame.BackgroundBuffer;
+        m_SkyPass->Render(cmd, currentFrame.GlobalDescriptor, m_DeviceContext.DrawImage, m_DeviceContext.DepthImage);
+        
         DrawMain(cmd);
 
         VkUtil::PipelineBarrier(cmd, m_DeviceContext.DrawImage.Image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
@@ -160,28 +178,6 @@ namespace MamontEngine
         VkUtil::PipelineBarrier(cmd, m_DeviceContext.DrawImage.Image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
         VkUtil::PipelineBarrier(cmd, currentSwapchainImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-
-        // ImGui
-
-        VkUtil::PipelineBarrier(cmd, m_DeviceContext.DrawImage.Image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-
-        VkCommandBuffer uiCommandBuffer = currentFrame.UICommandBuffer;
-
-        JobSystem::Execute(m_ContextPasses,
-                           [this, uiCommandBuffer, swapchainImageIndex](const JobSystem::JobDispatchArgs &args)
-            {
-                m_ImGuiRenderer->Draw(uiCommandBuffer, m_DeviceContext.Swapchain.GetImageView(swapchainImageIndex), m_DrawExtent);
-            });
-
-        JobSystem::Wait(m_ContextPasses);
-
-        secondaryBuffers.push_back(uiCommandBuffer);
-
-        //vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, m_DeviceContext.QueryPool, 0);
-        vkCmdExecuteCommands(cmd, static_cast<uint32_t>(secondaryBuffers.size()), secondaryBuffers.data());
-        //vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, m_DeviceContext.QueryPool, 1);
-
-        VkUtil::PipelineBarrier(cmd, m_DeviceContext.DrawImage.Image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
         VkUtil::PipelineBarrier(cmd, currentSwapchainImage, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
         VK_CHECK(vkEndCommandBuffer(cmd));
@@ -302,6 +298,12 @@ namespace MamontEngine
         m_PointShadowPass->UpdateLights(m_SceneRenderer->GetCamera(), m_SceneRenderer->GetLightData());
         //m_SpotShadowPass->UpdateLights(m_SceneRenderer->GetLightData());
 
+    }
+
+    void Renderer::Resize(const VkExtent2D &inNewExtent)
+    {
+        m_DeviceContext.ResizeSwapchain(inNewExtent);
+        m_ImGuiRenderer->Resize();
     }
 
 } // namespace MamontEngine

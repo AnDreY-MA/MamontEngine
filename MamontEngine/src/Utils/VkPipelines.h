@@ -10,11 +10,11 @@ namespace MamontEngine::VkPipelines
     public:
         PipelineBuilder()
         {
+            Clear();
+         
             m_DynamicStates.reserve(2);
             m_DynamicStates.push_back(VK_DYNAMIC_STATE_VIEWPORT);
             m_DynamicStates.push_back(VK_DYNAMIC_STATE_SCISSOR);
-
-            Clear();
         }
 
         void SetLayout(VkPipelineLayout inLayout);

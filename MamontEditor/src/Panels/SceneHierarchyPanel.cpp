@@ -155,12 +155,12 @@ namespace MamontEditor
         {
             const auto &contextDevice = MEngine::Get().GetContextDevice();
 
-            DrawItemAddPrimitives("Cube", "D:/Repos/MamontEngine/MamontEngine/assets/cube.glb", contextDevice);
-            DrawItemAddPrimitives("Cone", "D:/Repos/MamontEngine/MamontEngine/assets/cone.glb", contextDevice);
-            DrawItemAddPrimitives("Cylinder", "D:/Repos/MamontEngine/MamontEngine/assets/cylinder.glb", contextDevice);
-            DrawItemAddPrimitives("Plane", "D:/Repos/MamontEngine/MamontEngine/assets/plane.glb", contextDevice);
-            DrawItemAddPrimitives("Monkies", "D:/Repos/MamontEngine/MamontEngine/assets/monkeyHD.glb", contextDevice);
-            DrawItemAddPrimitives("Helmet", "D:/Repos/MamontEngine/MamontEngine/assets/Helmet.glb", contextDevice);
+            DrawItemAddPrimitives("Cube", DEFAULT_ASSETS_DIRECTORY + "Models/cube.glb", contextDevice);
+            DrawItemAddPrimitives("Cone", DEFAULT_ASSETS_DIRECTORY + "Models/cone.glb", contextDevice);
+            DrawItemAddPrimitives("Cylinder", DEFAULT_ASSETS_DIRECTORY + "Models/cylinder.glb", contextDevice);
+            DrawItemAddPrimitives("Plane", DEFAULT_ASSETS_DIRECTORY + "Models/plane.glb", contextDevice);
+            DrawItemAddPrimitives("Monkies", DEFAULT_ASSETS_DIRECTORY + "Models/monkeyHD.glb", contextDevice);
+            DrawItemAddPrimitives("Helmet", DEFAULT_ASSETS_DIRECTORY + "Models/Helmet.glb", contextDevice);
 
             ImGui::EndMenu();
         }

@@ -28,7 +28,7 @@ namespace MamontEngine
         const auto pos = SDL_WINDOWPOS_CENTERED;
 
         SDL_SetWindowPosition(m_Window, pos, pos);
-        SDL_SetWindowSurfaceVSync(m_Window, false);
+        SDL_SetWindowSurfaceVSync(m_Window, true);
 
         m_OsMessagesCallbacks.reserve(3);
         m_MessagesUserData.reserve(3);
@@ -48,7 +48,8 @@ namespace MamontEngine
         }
 
         m_VulkanWindow.Surface = *surface;
-
+        SDL_SetWindowSurfaceVSync(m_Window, true);
+        SDL_UpdateWindowSurface(m_Window);
     }
 
     void WindowCore::InitVulkanWindow(VkInstance inInstance, VkPhysicalDevice inPhysicalDevice, VkDevice inDevice, uint32_t inQueueFamily)

@@ -18,7 +18,8 @@
 
 namespace MamontEngine
 {
-    constexpr bool bUseValidationLayers = false;
+    constexpr bool bUseValidationLayers = true;
+    constexpr bool bUseTracyVulkanProfile = true;
 
     constexpr uint32_t BindlessTextureBinding = 10;
     constexpr uint32_t MAX_BINDLESS_RESOURCE = 1024;
@@ -110,7 +111,7 @@ namespace MamontEngine
 
         const auto instRet = builder.set_app_name("Mamont Engine")
                                      .request_validation_layers(bUseValidationLayers)
-                                     //.add_validation_feature_enable(VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT)
+                                     .add_validation_feature_enable(VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT)
                                      //.add_validation_feature_enable(VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT)
                                      //.add_validation_feature_enable(VK_VALIDATION_FEATURE_ENABLE_BEST_PRACTICES_EXT)
                                      //.use_default_debug_messenger()
@@ -165,7 +166,7 @@ namespace MamontEngine
                 .maintenance5 = VK_TRUE, .maintenance6 = VK_TRUE, .pipelineProtectedAccess = VK_TRUE, .pipelineRobustness = VK_TRUE, .pushDescriptor = VK_TRUE 
         };
 
-        constexpr VkPhysicalDeviceVulkan13Features features = {
+        constexpr VkPhysicalDeviceVulkan13Features features13 = {
                 .robustImageAccess = VK_TRUE,
                 .inlineUniformBlock = VK_TRUE,
                 .descriptorBindingInlineUniformBlockUpdateAfterBind = VK_TRUE,
@@ -174,7 +175,7 @@ namespace MamontEngine
                 .maintenance4 = VK_TRUE
         };
         
-        constexpr VkPhysicalDeviceVulkan12Features features12 = {
+        VkPhysicalDeviceVulkan12Features features12 = {
                 .storageBuffer8BitAccess = VK_TRUE,
                 .uniformAndStorageBuffer8BitAccess = VK_TRUE,
                 .shaderInt8                        = VK_TRUE,
@@ -194,12 +195,7 @@ namespace MamontEngine
                 .descriptorBindingVariableDescriptorCount      = VK_TRUE,
                 .runtimeDescriptorArray                        = VK_TRUE,
                 .scalarBlockLayout         = VK_TRUE,
-#ifdef PROFILING
-                .hostQueryReset = VK_TRUE,
-#endif
                 .timelineSemaphore = VK_TRUE,
-
-
                 .bufferDeviceAddress       = VK_TRUE,
                 .vulkanMemoryModel   = VK_TRUE,
                 .vulkanMemoryModelDeviceScope = VK_TRUE,
@@ -207,6 +203,14 @@ namespace MamontEngine
                 
                 .shaderOutputLayer         = VK_TRUE,
         };
+
+        if constexpr (bUseTracyVulkanProfile)
+        {
+            features12.hostQueryReset = VK_TRUE;
+        }
+
+        constexpr VkPhysicalDeviceVulkan11Features features11{
+                .storageBuffer16BitAccess = VK_TRUE, .uniformAndStorageBuffer16BitAccess = VK_TRUE, .storagePushConstant16 = VK_TRUE};
 
         constexpr VkPhysicalDeviceRobustness2FeaturesKHR robustness2Feature{.sType               = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_KHR,
                                                                   .pNext               = nullptr,
@@ -218,18 +222,21 @@ namespace MamontEngine
         std::vector<const char *> extensions = {
             VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_KHR_ROBUSTNESS_2_EXTENSION_NAME, VK_KHR_SHADER_NON_SEMANTIC_INFO_EXTENSION_NAME, 
             VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME, VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME, 
-            VK_KHR_DEPTH_STENCIL_RESOLVE_EXTENSION_NAME, VK_KHR_SEPARATE_DEPTH_STENCIL_LAYOUTS_EXTENSION_NAME, VK_EXT_DEPTH_CLIP_ENABLE_EXTENSION_NAME
+            VK_KHR_DEPTH_STENCIL_RESOLVE_EXTENSION_NAME, VK_KHR_SEPARATE_DEPTH_STENCIL_LAYOUTS_EXTENSION_NAME, VK_EXT_DEPTH_CLIP_ENABLE_EXTENSION_NAME, VK_KHR_16BIT_STORAGE_EXTENSION_NAME
         };
 
-#ifdef PROFILING
-        extensions.push_back("VK_EXT_calibrated_timestamps");
-        extensions.push_back("VK_EXT_host_query_reset");
-#endif
+        if constexpr (bUseTracyVulkanProfile)
+        {
+            extensions.push_back("VK_EXT_calibrated_timestamps");
+            extensions.push_back("VK_EXT_host_query_reset");
+        }
+
         const vkb::PhysicalDevice physicalDevice = selector.set_minimum_version(1, 4)
                                                            .set_required_features(deviceFeatures)
                                                            .set_required_features_14(features14)
-                                                           .set_required_features_13(features)
+                                                           .set_required_features_13(features13)
                                                            .set_required_features_12(features12)
+                                                           .set_required_features_11(features11)
                                                            .set_surface(Surface)
                                                            .add_required_extensions(extensions)
                                                            .add_required_extension_features(robustness2Feature)
@@ -278,19 +285,6 @@ namespace MamontEngine
         InitDescriptors();
 
         InitTracyContext();
-
-        VkPhysicalDeviceDescriptorIndexingFeatures indexing_features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES, nullptr};
-        VkPhysicalDeviceFeatures2                  device_features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &indexing_features};
-
-        vkGetPhysicalDeviceFeatures2(PhysicalDevice::GetDevice(), &device_features);
-        const bool bindlessSupported = indexing_features.descriptorBindingPartiallyBound && indexing_features.runtimeDescriptorArray;
-
-        Log::Info("bindlessSupported: {}", bindlessSupported);
-
-        VkPhysicalDeviceProperties physicalProperties;
-        vkGetPhysicalDeviceProperties(PhysicalDevice::GetDevice(), &physicalProperties);
-
-        fmt::println("max push constants size: {}", physicalProperties.limits.maxPushConstantsSize);
 
         VkQueryPoolCreateInfo queryInfo{.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .pNext = nullptr};
         queryInfo.queryType = VK_QUERY_TYPE_TIMESTAMP;
@@ -488,17 +482,22 @@ namespace MamontEngine
             }
         }
 
+        if constexpr (bUseTracyVulkanProfile)
+        {
+            m_TracyInfo.GetPhysicalDeviceCalibrateableTimeDomainsEXT =
+                    (PFN_vkGetPhysicalDeviceCalibrateableTimeDomainsEXT)vkGetInstanceProcAddr(Instance, "vkGetPhysicalDeviceCalibrateableTimeDomainsEXT");
+            m_TracyInfo.GetCalibratedTimestampsEXT = (PFN_vkGetCalibratedTimestampsEXT)vkGetInstanceProcAddr(Instance, "vkGetCalibratedTimestampsEXT");
+
+            VK_CHECK(vkCreateCommandPool(device, &commandPoolInfo, nullptr, &m_TracyInfo.CommandPool));
+
+            const VkCommandBufferAllocateInfo tracyCmdAllocInfo = vkinit::command_buffer_allocate_info(m_TracyInfo.CommandPool, 1);
+
+            VK_CHECK(vkAllocateCommandBuffers(device, &tracyCmdAllocInfo, &m_TracyInfo.CommandBuffer));
+        }
+
 #ifdef PROFILING
 
-        m_TracyInfo.GetPhysicalDeviceCalibrateableTimeDomainsEXT =
-                (PFN_vkGetPhysicalDeviceCalibrateableTimeDomainsEXT)vkGetInstanceProcAddr(Instance, "vkGetPhysicalDeviceCalibrateableTimeDomainsEXT");
-        m_TracyInfo.GetCalibratedTimestampsEXT = (PFN_vkGetCalibratedTimestampsEXT)vkGetInstanceProcAddr(Instance, "vkGetCalibratedTimestampsEXT");
-
-        VK_CHECK(vkCreateCommandPool(device, &commandPoolInfo, nullptr, &m_TracyInfo.CommandPool));
-
-        const VkCommandBufferAllocateInfo tracyCmdAllocInfo = vkinit::command_buffer_allocate_info(m_TracyInfo.CommandPool, 1);
-
-        VK_CHECK(vkAllocateCommandBuffers(device, &tracyCmdAllocInfo, &m_TracyInfo.CommandBuffer));
+        
 #endif
     }
 
@@ -621,8 +620,6 @@ namespace MamontEngine
             DescriptorLayoutBuilder builder;
             builder.AddBinding(0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
             builder.AddBinding(1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER);
-            //builder.AddBinding(2, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER);
-           
             builder.AddBinding(2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
             builder.AddBinding(3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
             builder.AddBinding(4, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
@@ -636,8 +633,6 @@ namespace MamontEngine
         std::cerr << "RenderDescriptorLayout: " << RenderDescriptorLayout << std::endl;
 
         constexpr size_t lightDataSize = sizeof(LightData);
-
-        
 
         for (auto &frame : m_Frames)
         {

@@ -50,7 +50,7 @@ PBRData SetupPBRData(vec3 albedo, float metallic, float roughness, vec3 normal)
     PBRData data;
     data.N = normal;
   
-    data.roughness = roughness;
+    data.roughness = clamp(roughness, 0.045, 1.0);
     data.metallic = metallic;
     data.alphaRoughness = roughness * roughness;
     data.albedo = albedo;
@@ -93,7 +93,8 @@ vec3 srgbToLinear(vec3 srgb)
 
 float D_GGX(float dotNH, float roughness)
 {
-  const float a2 = roughness * roughness;
+  const float a = roughness * roughness;
+  const float a2 = a * a;
   const float denom = (dotNH * a2 - dotNH) * dotNH + 1.0;
 
   return a2 / (PI * denom * denom);
@@ -111,12 +112,11 @@ vec3 F_SchlickR(float cosTheta, vec3 F0, float F90)
 
 float V_SmithGGXCorrelated(float dotNV, float dotNL, float roughness)
 {
-  const float a2 = roughness * roughness;
-  //const float GGXV = dotNL * sqrt(dotNV * dotNV * (1.0 - a2) + a2);
-  //const float GGXL = dotNV * sqrt(dotNL * dotNL * (1.0 - a2) + a2);;
-  const float GGXL = dotNV * sqrt((-dotNL * a2 + dotNL) * dotNL + a2);
-  const float GGXV = dotNL * sqrt((-dotNV * a2 + dotNV) * dotNV + a2);
-  return 0.5 / (GGXV + GGXL);
+    const float a = roughness * roughness;
+    const float a2 = a * a;
+    const float GGXL = dotNV * sqrt((-dotNL * a2 + dotNL) * dotNL + a2);
+    const float GGXV = dotNL * sqrt((-dotNV * a2 + dotNV) * dotNV + a2);
+    return 0.5 / (GGXV + GGXL);
 }
 
 vec3 GetIBLContribution(PBRData pbrData, vec3 n, vec3 r, vec3 skyColor, float dotNV, sampler2D samplerBRDFLUT, samplerCube prefilteredMap, samplerCube irradianceMap)

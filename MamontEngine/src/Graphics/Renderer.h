@@ -57,6 +57,8 @@ namespace MamontEngine
 
         void UpdateSceneRenderer(float inDeltaTime);
 
+        void Resize(const VkExtent2D& inNewExtent);
+
         inline const RenderStats& GetStats() const
         {
             return m_Stats;
