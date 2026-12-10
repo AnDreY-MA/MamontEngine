@@ -8,6 +8,8 @@
 #include "Physics/Body/Rigidbody.h"
 #include <filesystem>
 #include <glm/gtc/quaternion.hpp>
+#include <sol/sol.hpp>
+
 using entt::literals::operator""_hs;
 
 constexpr entt::hashed_string f_Inspect = "Inspect"_hs;
@@ -136,6 +138,18 @@ namespace MetaInspectors
            
             ImGui::EndCombo();
         }
+    }
+
+    template <>
+    inline void MetaInspect<sol::table>(const std::string &name, sol::table &value, const entt::meta_data &meta)
+    {
+        fmt::println("Inspect Table");
+
+        std::vector<sol::object> keys;
+        for (auto &[key, value] : value)
+            keys.push_back(key);
+
+        ImGui::Text("Lua Table keys: %i", keys.size());
     }
 }
 

@@ -20,7 +20,6 @@ namespace MamontEditor
     void FileBrowserPanel::GuiRender()
     {
         FileDialog::ShowFileDialog_s(&FileDialog::file_dialog_open, fileDialogBuffer.data(), FileDialog::file_dialog_open_type, m_Name.c_str());
-        
     }
 
     void FileBrowserPanel::SetCurrentPath(std::string_view inPath)

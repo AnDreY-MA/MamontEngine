@@ -75,6 +75,9 @@ namespace MamontEngine
         void OnEntityDestroyed(entt::registry &registry, entt::entity entity);
         void OnTransformUpdated(entt::registry &registry, entt::entity entity);
 
+        void OnScriptCompAdded(entt::registry &registry, entt::entity entity);
+
+
     private:
         entt::registry     m_Registry;
         JobSystem::Context updateContext;

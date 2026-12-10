@@ -26,12 +26,20 @@ namespace MamontEngine
     {
         PROFILE_FUNCTION();
 
+        auto& contextDevice = MEngine::Get().GetContextDevice();
+
+
         const VkExtent2D extent{inImages.first.ImageExtent.width, inImages.first.ImageExtent.height};
 
         constexpr VkClearValue          clearColor      = {.color = {0.0f, 0.0f, 0.0f, 0.0f}};
         constexpr VkClearValue          clearDepth      = {.depthStencil = {1.0f, 0}};
-        const VkRenderingAttachmentInfo colorAttachment = vkinit::attachment_info(inImages.first.ImageView, nullptr);
-        const VkRenderingAttachmentInfo depthAttachment = vkinit::depth_attachment_info(inImages.second.ImageView, VK_ATTACHMENT_LOAD_OP_CLEAR, 1.f);
+        VkRenderingAttachmentInfo colorAttachment = vkinit::attachment_info(inImages.first.ImageView, nullptr);
+        colorAttachment.loadOp                          = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        colorAttachment.storeOp                         = VK_ATTACHMENT_STORE_OP_DONT_CARE; // MSAA-вложение не нужно
+        colorAttachment.resolveImageView                = contextDevice.MultiSampleTexture.ResolveTexture.ImageView;
+        colorAttachment.resolveMode                     = VK_RESOLVE_MODE_AVERAGE_BIT;
+        colorAttachment.resolveImageLayout              = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL; 
+        VkRenderingAttachmentInfo depthAttachment = vkinit::depth_attachment_info(inImages.second.ImageView, VK_ATTACHMENT_LOAD_OP_CLEAR, 1.f);
 
         const VkRenderingInfo renderInfo = vkinit::rendering_info(extent, &colorAttachment, &depthAttachment);
 
@@ -55,7 +63,6 @@ namespace MamontEngine
         const auto &sceneBuffer = MEngine::Get().GetContextDevice().GetFrameAt(0).SceneDataBuffer;
 
         const auto materialBufferAddress{MaterialAllocator::GetBufferAddess()};
-
 
         const auto draw = [&](const RenderObject &r, VkPipelineLayout layout) -> void
         {
@@ -153,7 +160,16 @@ namespace MamontEngine
         pipelineBuilder.SetInputTopology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
         pipelineBuilder.SetPolygonMode(VK_POLYGON_MODE_FILL);
         pipelineBuilder.SetCullMode(VK_CULL_MODE_BACK_BIT, VK_FRONT_FACE_COUNTER_CLOCKWISE);
-        pipelineBuilder.SetMultisamplingNone();
+        //pipelineBuilder.SetMultisamplingNone();
+        VkPipelineMultisampleStateCreateInfo multisampleInfo{.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+        multisampleInfo.rasterizationSamples = VK_SAMPLE_COUNT_4_BIT;
+        multisampleInfo.sampleShadingEnable  = VK_FALSE;
+        multisampleInfo.minSampleShading     = 0.25f;
+        multisampleInfo.pSampleMask          = nullptr;
+        multisampleInfo.alphaToCoverageEnable = VK_TRUE;
+        multisampleInfo.alphaToOneEnable      = VK_TRUE;
+
+        pipelineBuilder.SetMultisampling(multisampleInfo);
         pipelineBuilder.DisableBlending();
         pipelineBuilder.EnableDepthTest(VK_TRUE, VK_COMPARE_OP_LESS_OR_EQUAL);
         pipelineBuilder.SetColorAttachmentFormat(inImageFormats.first);

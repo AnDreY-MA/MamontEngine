@@ -88,7 +88,16 @@ namespace MamontEngine
         pipelineBuilder.EnableDepthTest(VK_FALSE, VK_COMPARE_OP_LESS_OR_EQUAL);
         pipelineBuilder.DisableBlending();
         pipelineBuilder.SetCache(skyPipelineCache);
-        pipelineBuilder.SetMultisamplingNone();
+        //pipelineBuilder.SetMultisamplingNone();
+        VkPipelineMultisampleStateCreateInfo multisampleInfo{.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+        multisampleInfo.rasterizationSamples  = VK_SAMPLE_COUNT_4_BIT;
+        multisampleInfo.sampleShadingEnable   = VK_FALSE;
+        multisampleInfo.minSampleShading      = 0.25f;
+        multisampleInfo.pSampleMask           = nullptr;
+        multisampleInfo.alphaToCoverageEnable = VK_TRUE;
+        multisampleInfo.alphaToOneEnable      = VK_TRUE;
+
+        pipelineBuilder.SetMultisampling(multisampleInfo);
 
         m_Pipeline = std::make_unique<PipelineData>(pipelineBuilder.BuildPipline(device), skyboxLayout, skyPipelineCache);
         std::cerr << "[SkyPass] OpaquePipeline->Pipeline: " << m_Pipeline->Pipeline << std::endl;
@@ -110,10 +119,10 @@ namespace MamontEngine
         const VkCommandBufferBeginInfo bi = vkinit::command_buffer_begin_info(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, &inheritanceInfo);
         VK_CHECK(vkResetCommandBuffer(cmd, 0));
         VK_CHECK(vkBeginCommandBuffer(cmd, &bi));*/
-
+        auto               &contextDevice = MEngine::Get().GetContextDevice();
         const RenderObject &object = m_SkyboxContext.OpaqueSurfaces[0];
 
-        const auto &sceneBuffer = MEngine::Get().GetContextDevice().GetCurrentFrame().SceneDataBuffer;
+        const auto &sceneBuffer = contextDevice.GetCurrentFrame().SceneDataBuffer;
 
         constexpr VkClearValue          clearColor      = {.color = {0.0f, 0.0f, 0.0f, 0.0f}};
         constexpr VkClearValue          clearDepth      = {.depthStencil = {1.0f, 0}};

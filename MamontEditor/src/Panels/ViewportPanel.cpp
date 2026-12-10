@@ -106,6 +106,6 @@ namespace MamontEditor
     void ViewportPanel::Resize()
     {
         auto &contextDevice = MamontEngine::MEngine::Get().GetContextDevice();
-        m_DrawImage = ImGui_ImplVulkan_AddTexture(contextDevice.ImGuiSceneSampler, contextDevice.DrawImage.ImageView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        m_DrawImage = ImGui_ImplVulkan_AddTexture(contextDevice.ImGuiSceneSampler, contextDevice.MultiSampleTexture.ResolveTexture.ImageView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     }
 }

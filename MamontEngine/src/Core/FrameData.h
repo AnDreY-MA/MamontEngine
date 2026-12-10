@@ -50,6 +50,7 @@ namespace MamontEngine
         VkCommandPool SpotShadowPool;
         VkCommandBuffer SpotShadowCmdBuffer;
 
+        VkCommandPool   UIPool{VK_NULL_HANDLE};
         VkCommandBuffer UICommandBuffer{VK_NULL_HANDLE};
         VkCommandBuffer BackgroundBuffer{VK_NULL_HANDLE};
 

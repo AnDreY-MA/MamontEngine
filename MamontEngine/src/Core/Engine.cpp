@@ -122,7 +122,6 @@ namespace MamontEngine
             if (m_ContextDevice->IsResizeRequest())
             {
                 m_Renderer->Resize(m_Window->Resize());
-                
             }
             else
             {

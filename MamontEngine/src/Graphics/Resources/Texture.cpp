@@ -117,7 +117,8 @@ namespace MamontEngine
                          const bool         inIsMipMapped,
                          uint32_t           arrayLayers,
                          VkImageCreateFlags inCreateFlags,
-                         VkSampler          inSampler)
+                         VkSampler             inSampler,
+                         VkSampleCountFlagBits inSamples)
     {
         ImageFormat           = inFormat;
         ImageExtent           = inSize;
@@ -125,6 +126,7 @@ namespace MamontEngine
 
         VkImageCreateInfo img_info = vkinit::image_create_info(inFormat, inUsage, inSize, arrayLayers);
         img_info.flags             = inCreateFlags;
+        img_info.samples           = inSamples;
 
         if (inIsMipMapped)
         {
@@ -435,6 +437,8 @@ namespace MamontEngine
         descriptorSetallocInfo.descriptorPool              = descriptorPool;
         descriptorSetallocInfo.pSetLayouts                 = &descirptorSetLayout;
         VK_CHECK(vkAllocateDescriptorSets(device, &descriptorSetallocInfo, &descriptorSet));
+        std::cerr << "GeneratePrefilteredCube descritporSet" << descriptorSet << std::endl;
+
         VkWriteDescriptorSet writeDescriptorSet   = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .pNext = nullptr};
         writeDescriptorSet.dstSet                 = descriptorSet;
         writeDescriptorSet.descriptorType         = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -790,6 +794,8 @@ namespace MamontEngine
         descriptorSetallocInfo.descriptorPool              = descriptorPool;
         descriptorSetallocInfo.pSetLayouts                 = &descirptorSetLayout;
         VK_CHECK(vkAllocateDescriptorSets(device, &descriptorSetallocInfo, &descriptorSet));
+        std::cerr << "GenerateIrradiance descritporSet" << descriptorSet << std::endl;
+
         VkWriteDescriptorSet writeDescriptorSet   = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .pNext = nullptr};
         writeDescriptorSet.dstSet                 = descriptorSet;
         writeDescriptorSet.descriptorType         = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -1049,6 +1055,8 @@ namespace MamontEngine
         allocinfo.pSetLayouts                 = &descriptorLayout;
         allocinfo.descriptorSetCount          = 1;
         VK_CHECK(vkAllocateDescriptorSets(device, &allocinfo, &descritporSet));
+
+        std::cerr << "BRDFLUT descritporSet" << descritporSet << std::endl;
 
         VkPipelineLayout           pipelineLayout;
         const VkPipelineLayoutCreateInfo pipelineLayoutInfo = {

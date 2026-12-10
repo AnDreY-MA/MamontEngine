@@ -39,8 +39,6 @@ namespace MamontEngine
     {
         m_SkyPass = std::make_unique<SkyPass>();
 
-        const std::array<VkDescriptorSetLayout, 2> layouts = {m_DeviceContext.GPUSceneDataDescriptorLayout, m_DeviceContext.RenderDescriptorLayout};
-
         m_MainPass = std::make_unique<MainPass>();
 
         m_CascadeShadowPass = std::make_shared<CascadeShadowPass>(m_DeviceContext.CascadeDepthImage.ImageFormat, m_DeviceContext.CascadeDepthImage.Image);
@@ -91,7 +89,7 @@ namespace MamontEngine
         JobSystem::Execute(ctxPipelines, [&](auto &args) { m_CascadeShadowPass->CreatePipeline(layouts, m_DeviceContext.CascadeDepthImage.ImageFormat); });
         JobSystem::Execute(ctxPipelines, [&](auto &args) { m_PointShadowPass->CreatePipeline(layouts, m_DeviceContext.CascadeDepthImage.ImageFormat); });
         JobSystem::Execute(ctxPipelines, [&](auto &args) { m_SpotShadowPass->CreatePipeline(layouts, m_DeviceContext.CascadeDepthImage.ImageFormat); });
-        JobSystem::Execute(ctxPipelines, [&](auto &args) { DebugRenderer::Init(); });
+        //JobSystem::Execute(ctxPipelines, [&](auto &args) { DebugRenderer::Init(); });
         
         
         JobSystem::Wait(ctxPipelines);
@@ -109,15 +107,14 @@ namespace MamontEngine
         TimeStep timer{};
 
         if (!m_DeviceContext.BeginFrame())
-        {
             return;
-        }
 
         const auto &currentFrame = m_DeviceContext.GetCurrentFrame();
 
         const VkExtent2D &swapchainExtent  = m_DeviceContext.Swapchain.GetExtent();
         m_DrawExtent                       = swapchainExtent;
         const uint32_t swapchainImageIndex = m_DeviceContext.Swapchain.GetCurrentImageIndex();
+        VkImage        currentSwapchainImage = m_DeviceContext.Swapchain.GetImageAt(swapchainImageIndex);
 
         VkCommandBuffer cmd = currentFrame.MainCommandBuffer;
         UpdateUniformBuffers();
@@ -127,66 +124,56 @@ namespace MamontEngine
         const VkCommandBufferBeginInfo cmdBeginInfo = vkinit::command_buffer_begin_info(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
         VK_CHECK(vkBeginCommandBuffer(cmd, &cmdBeginInfo));
 
-        // ImGui
+        std::vector<VkCommandBuffer> shadowBuffers;
+        const auto                  &lightData = m_SceneRenderer->GetLightData();
+        const bool                   hasLights = lightData.HasDirectionLight || lightData.PointLightingCount > 0 || lightData.SpotLightCount > 0;
 
-        std::vector<VkCommandBuffer> secondaryBuffers;
-
-        if (const auto &lightData = m_SceneRenderer->GetLightData();
-            lightData.HasDirectionLight || lightData.PointLightingCount > 0 || lightData.SpotLightCount > 0)
+        if (hasLights)
         {
-            JobSystem::Execute(m_ContextPasses,
-                               [this, currentFrame, &secondaryBuffers](const JobSystem::JobDispatchArgs &args) { RenderShadows(secondaryBuffers); });
+            JobSystem::Execute(m_ContextPasses, [this, &shadowBuffers](const JobSystem::JobDispatchArgs &) { RenderShadows(shadowBuffers); });
         }
 
-
-        VkUtil::PipelineBarrier(cmd, m_DeviceContext.DrawImage.Image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-
         VkCommandBuffer uiCommandBuffer = currentFrame.UICommandBuffer;
-
         JobSystem::Execute(m_ContextPasses,
-                           [this, uiCommandBuffer, swapchainImageIndex](const JobSystem::JobDispatchArgs &args)
-                           { 
-                m_ImGuiRenderer->Draw(uiCommandBuffer, m_DeviceContext.Swapchain.GetImageView(swapchainImageIndex), m_DrawExtent); 
-            });
+                           [this, uiCommandBuffer, swapchainImageIndex](const JobSystem::JobDispatchArgs &)
+                           { m_ImGuiRenderer->Draw(uiCommandBuffer, m_DeviceContext.Swapchain.GetImageView(swapchainImageIndex), m_DrawExtent); });
 
         JobSystem::Wait(m_ContextPasses);
 
-        secondaryBuffers.push_back(uiCommandBuffer);
+        if (hasLights && !shadowBuffers.empty())
+        {
+            vkCmdExecuteCommands(cmd, static_cast<uint32_t>(shadowBuffers.size()), shadowBuffers.data());
+        }
 
-        vkCmdExecuteCommands(cmd, static_cast<uint32_t>(secondaryBuffers.size()), secondaryBuffers.data());
-
-        VkUtil::PipelineBarrier(cmd, m_DeviceContext.DrawImage.Image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-
-        VkUtil::PipelineBarrier(cmd, m_DeviceContext.DrawImage.Image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-        VkUtil::transition_image(
-                cmd, m_DeviceContext.DepthImage.Image, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
-
-        VkCommandBuffer skyCommandBuffer = currentFrame.BackgroundBuffer;
         m_SkyPass->Render(cmd, currentFrame.GlobalDescriptor, m_DeviceContext.DrawImage, m_DeviceContext.DepthImage);
-        
         DrawMain(cmd);
 
-        VkUtil::PipelineBarrier(cmd, m_DeviceContext.DrawImage.Image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-        VkUtil::transition_image(
-                cmd, m_DeviceContext.DepthImage.Image, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
+        VkUtil::PipelineBarrier(
+                cmd, m_DeviceContext.MultiSampleTexture.ResolveTexture.Image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 
-        VkImage currentSwapchainImage = m_DeviceContext.Swapchain.GetImageAt(swapchainImageIndex);
         VkUtil::PipelineBarrier(cmd, currentSwapchainImage, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 
-        // VkUtil::copy_image_to_image(cmd, m_DeviceContext.DrawImage.Image, currentSwapchainImage, m_DrawExtent, m_DeviceContext.Swapchain.GetExtent());
-
-        VkUtil::PipelineBarrier(cmd, m_DeviceContext.DrawImage.Image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        VkUtil::copy_image_to_image(
+                cmd, m_DeviceContext.MultiSampleTexture.ResolveTexture.Image, currentSwapchainImage, m_DrawExtent, m_DeviceContext.Swapchain.GetExtent());
 
         VkUtil::PipelineBarrier(cmd, currentSwapchainImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
+
+        VkUtil::PipelineBarrier(
+                cmd, m_DeviceContext.MultiSampleTexture.ResolveTexture.Image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+
+        vkCmdExecuteCommands(cmd, 1, &uiCommandBuffer);
+        VkUtil::PipelineBarrier(cmd,
+                                m_DeviceContext.MultiSampleTexture.ResolveTexture.Image,
+                                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
         VkUtil::PipelineBarrier(cmd, currentSwapchainImage, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+
         VK_CHECK(vkEndCommandBuffer(cmd));
         m_DeviceContext.EndFrame(cmd);
 
         timer.Update();
         m_Stats.RenderTime = timer.GetMillis();
-
-        //vkCmdResetQueryPool(cmd, m)
     }
 
     void Renderer::DrawMain(VkCommandBuffer inCmd)
@@ -208,7 +195,7 @@ namespace MamontEngine
         m_Stats.MeshDrawTime = elapsed.count() / 1000.f;
         m_Stats.DrawObjectCount = m_MainPass->GetDrawCount();
 
-        DebugRenderer::Render(inCmd, images);
+        //DebugRenderer::Render(inCmd, images);
     }
 
     void Renderer::RenderShadows(std::vector<VkCommandBuffer> &outCommandBuffers)

@@ -1,27 +1,25 @@
-local owner = {}
-local audioComp = {}
+---@class Player : Script
 
-local currentTransform = {}
-local i = 21
-
-field = {
-	var = 1
+local Player = {
+	currentTransform = Vector3.new(0.0, 0.0, 0.0);
 }
 
 local newPosition = Vector3.new(4.0, 10.0, -3.0)
 
-function BeginPlay()
-	owner = ScriptComponent:GetOwner()
-	local name = owner:GetTagComponent()
+function Player:BeginPlay()
+	
+	local name = Player.Owner:GetTagComponent()
 	Log.Info(name.name)
 
-	currentTransform = owner:GetTransformComponent()
+	Player.currentTransform = Player.Owner:GetTransformComponent()
 end
 
-function Update(dt)
-	currentTransform:SetPosition(newPosition)
+function Player:Update(dt)
+	Player.currentTransform:SetPosition(newPosition)
 
 	if Input.IsKeyPressed(Key.A) then
 		Log.Info("A pressed")
 	end
 end
+
+return Player

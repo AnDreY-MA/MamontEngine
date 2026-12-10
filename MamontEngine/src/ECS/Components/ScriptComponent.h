@@ -16,11 +16,16 @@ namespace MamontEngine
         explicit ScriptComponent(std::string_view inFile);
         ~ScriptComponent();
 
-        void BeginPlay(Entity inOwner);
+        void BeginPlay();
         void Update(float inDeltaTime);
         void EndPlay();
 
         void                      Reload();
+
+        void SetOwner(Entity inOwner)
+        {
+            m_EntityOwner = inOwner;
+        }
 
         Entity GetOwner() const { return m_EntityOwner; }
 

@@ -31,11 +31,15 @@ namespace MamontEngine
 
     }
 
-    void ScriptComponent::BeginPlay(Entity inOwner)
+    void ScriptComponent::BeginPlay()
     {
         if (!m_OnBeginFunc) return;
 
-        m_EntityOwner = inOwner;
+        if (!m_EntityOwner)
+        {
+            ME_LOG(LogTemp, Warning, "Owner is not valid");
+            return;
+        }
 
         auto result = m_OnBeginFunc->call();
         if (!result.valid())
@@ -51,7 +55,7 @@ namespace MamontEngine
         if (!m_OnUpdateFunc)
             return;
 
-        auto result = m_OnUpdateFunc->call();
+        auto result = m_OnUpdateFunc->call(inDeltaTime);
         if (!result.valid())
         {
             sol::error err = result;
@@ -77,27 +81,27 @@ namespace MamontEngine
 
         auto &luaState = MEngine::Get().GetScriptSystem()->GetState();
 
-        auto &environment = m_Script->GetEnvironment();
+        auto &table = m_Script->GetEnvironment();
 
-        m_OnBeginFunc = std::make_shared<sol::protected_function>((environment)["BeginPlay"]);
+        (table)["ScriptComponent"] = this;
+        (table)["Owner"]           = &m_EntityOwner;
+
+        m_OnBeginFunc = std::make_shared<sol::protected_function>((table)["BeginPlay"]);
         if (!m_OnBeginFunc->valid())
         {
             m_OnBeginFunc.reset();
         }
-        m_OnUpdateFunc = std::make_shared<sol::protected_function>((environment)["Update"]);
+        m_OnUpdateFunc = std::make_shared<sol::protected_function>((table)["Update"]);
         if (!m_OnUpdateFunc->valid())
         {
             m_OnUpdateFunc.reset();
         }
-        m_OnEndFunc = std::make_shared<sol::protected_function>((environment)["EndPlay"]);
+        m_OnEndFunc = std::make_shared<sol::protected_function>((table)["EndPlay"]);
         if (!m_OnEndFunc->valid())
         {
             m_OnEndFunc.reset();
         }
 
-        (environment)["ScriptComponent"] = this;
-
         luaState.collect_garbage();
-
     }
 }

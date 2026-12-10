@@ -40,7 +40,9 @@ namespace MamontEngine
                     VkImageUsageFlags  inUsage,
                     const bool         inIsMipMapped = false,
                     uint32_t           arrayLayers   = 1,
-                    VkImageCreateFlags inCreateFlags = 0, VkSampler inSampler = VK_NULL_HANDLE);
+                    VkImageCreateFlags inCreateFlags = 0,
+                    VkSampler          inSampler     = VK_NULL_HANDLE,
+                    VkSampleCountFlagBits inSamples = VK_SAMPLE_COUNT_1_BIT);
 
         VkDescriptorImageInfo GetDescriptorInfo() const
         {

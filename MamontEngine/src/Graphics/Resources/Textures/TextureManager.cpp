@@ -11,7 +11,6 @@ namespace MamontEngine
 
         auto whiteTexture = std::shared_ptr<Texture>(CreateWhiteTexture());
         m_WhiteTextureIndex = AddTexture(whiteTexture);
-
     }
     
     void TextureManager::Shutdown()
@@ -34,9 +33,12 @@ namespace MamontEngine
         return textureId;
     }
 
-    void TextureManager::RemoveTexture()
+    void TextureManager::RemoveTexture(uint32_t id)
     {
-        m_Textures.erase(m_Textures.begin(), m_Textures.end());
+        if (id == 0)
+            return;
+
+        //m_Textures.erase(m_Textures.begin() + id);
     }
     
 } // namespace MamontEngine

@@ -67,7 +67,7 @@ namespace MamontEngine
             return m_IsResizeRequested;
         }
 
-        std::vector<VkSemaphore> RenderCopleteSemaphores{};
+        std::vector<VkSemaphore> RenderCompleteSemaphores{};
 
         Texture DrawImage;
         Texture DepthImage;
@@ -88,7 +88,6 @@ namespace MamontEngine
 
         DescriptorAllocatorGrowable GlobalDescriptorAllocator;
 
-        VkDescriptorSetLayout RenderDescriptorLayout{VK_NULL_HANDLE};
         VkDescriptorSetLayout GPUSceneDataDescriptorLayout{VK_NULL_HANDLE};
 
         VkSampler ImGuiSceneSampler{VK_NULL_HANDLE};
@@ -96,6 +95,14 @@ namespace MamontEngine
         VkDescriptorPool BindlessDescriptorPool{VK_NULL_HANDLE};
         VkDescriptorSetLayout BindlessDescriptorLayout{VK_NULL_HANDLE};
         VkDescriptorSet  BindlessDescritporSet{VK_NULL_HANDLE};
+
+        struct MultiSampleTarget
+        {
+            Texture ResolveTexture;
+
+            VkSampleCountFlagBits Samples{VK_SAMPLE_COUNT_4_BIT};
+
+        } MultiSampleTexture;
 
         VkQueryPool QueryPool{VK_NULL_HANDLE};
 

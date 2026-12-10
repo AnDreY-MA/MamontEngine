@@ -48,6 +48,7 @@
 #include "Utils/Reflection.h"
 
 #include <ImGuizmo.h>
+#include <sol/sol.hpp>
 
 META_INIT(void) 
 IMPLEMENT_META_INIT(void)
@@ -59,6 +60,13 @@ IMPLEMENT_META_INIT(void)
     META_TYPE(entt::entity);
     META_TYPE(MamontEngine::Transform);
     META_TYPE(MamontEngine::Color);
+}
+FINISH_REFLECT()
+
+META_INIT(sol)
+IMPLEMENT_META_INIT(sol)
+{
+    META_TYPE(sol::table);
 }
 FINISH_REFLECT()
 
@@ -143,13 +151,15 @@ namespace MamontEngine
         using hs = entt::hashed_string;
         entt::meta_factory<Model>{}.type(hs{"Model"}, "Model").base<Asset>();
         entt::meta_factory<Sound>{}.type(hs{"Sound"}, "Sound").base<Asset>();
-        entt::meta_factory<Script>{}.type(hs{"Script"}, "Script").base<Asset>();
+        //entt::meta_factory<Script>{}.type(hs{"Script"}, "Script").base<Asset>();
         //entt::meta_factory<HeroPhysics::BoxCollision>{}.type(hs{"BoxCollision"}, "BoxCollision").base<HeroPhysics::CollisionShape>();
         entt::meta_factory<Transform>{}.type(hs{"Transform"}, "Transform");
 
         m_Registry.on_destroy<Hierarchy>().connect<&Scene::OnEntityDestroyed>(*this);
 
         m_Registry.on_update<TransformComponent>().connect<&Scene::OnTransformUpdated>(*this);
+
+        m_Registry.on_construct<ScriptComponent>().connect<&Scene::OnScriptCompAdded>(*this);
     }
 
     Scene::~Scene()
@@ -291,7 +301,7 @@ namespace MamontEngine
         for (auto&& [entity, scriptComponent] : scriptView.each())
         {
             scriptComponent.Reload();
-            scriptComponent.BeginPlay(Entity{entity, this});
+            scriptComponent.BeginPlay();
         }
 
         m_IsPaused = false;
@@ -395,6 +405,12 @@ namespace MamontEngine
                 registry.destroy(c);
             }
         }
+    }
+
+    void Scene::OnScriptCompAdded(entt::registry& registry, entt::entity entity)
+    {
+        auto& scriptComponent = registry.get<ScriptComponent>(entity);
+        scriptComponent.SetOwner({entity, this});
     }
 
     template<>

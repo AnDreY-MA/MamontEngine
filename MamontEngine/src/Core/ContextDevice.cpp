@@ -145,19 +145,24 @@ namespace MamontEngine
 
         inWindow->CreateSurface(Instance, &Surface);
 
-        constexpr auto deviceFeatures = VkPhysicalDeviceFeatures{.robustBufferAccess = VK_TRUE, .imageCubeArray            = VK_TRUE,
-                                                                 .geometryShader            = VK_TRUE,
-                                                                 .sampleRateShading         = VK_TRUE,
-                                                                 .multiDrawIndirect         = VK_TRUE,
-                                                                 .drawIndirectFirstInstance = VK_TRUE,
-                                                                 
-                                                                 .depthClamp                = VK_TRUE,
-                                                                 .depthBiasClamp            = VK_TRUE,
-                                                                 .alphaToOne                = VK_TRUE,
-                                                                 .samplerAnisotropy         = VK_TRUE, 
-                                                                    .vertexPipelineStoresAndAtomics = VK_TRUE,
-                                                                 .fragmentStoresAndAtomics = VK_TRUE,
-                                                                 .shaderInt64               = VK_TRUE,
+        constexpr auto deviceFeatures = VkPhysicalDeviceFeatures{
+                .robustBufferAccess        = VK_TRUE,
+                .imageCubeArray            = VK_TRUE,
+                .geometryShader            = VK_TRUE,
+                .sampleRateShading         = VK_TRUE,
+                .multiDrawIndirect         = VK_TRUE,
+                .drawIndirectFirstInstance = VK_TRUE,
+
+                .depthClamp                     = VK_TRUE,
+                .depthBiasClamp                 = VK_TRUE,
+                .alphaToOne                     = VK_TRUE,
+                .samplerAnisotropy              = VK_TRUE,
+                .vertexPipelineStoresAndAtomics = VK_TRUE,
+                .fragmentStoresAndAtomics       = VK_TRUE,
+                .shaderStorageImageMultisample  = VK_TRUE,
+
+                .shaderInt64 = VK_TRUE,
+                .variableMultisampleRate = VK_TRUE,
         };
 
         VkPhysicalDeviceFeatures2 deviceFeatures2{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = nullptr, .features = deviceFeatures};
@@ -276,7 +281,7 @@ namespace MamontEngine
         InitShadowImages();
 
         m_SkyboxTexture = std::unique_ptr<Texture>(LoadCubeMapTexture(DEFAULT_ASSETS_DIRECTORY + "Textures/cubemap_vulkan.ktx", VK_FORMAT_R8G8B8A8_UNORM));
-
+        std::cerr << "SkyboxTexture view " << m_SkyboxTexture->ImageView << std::endl; 
         m_BRDFUTTexture = std::unique_ptr<Texture>(GenerateBRDFLUT());
 
         InitSceneBuffers();
@@ -359,7 +364,7 @@ namespace MamontEngine
 
         const auto [resultAcquire, swapchainImageIndex] = Swapchain.AcquireImage(device, currentFrame.SwapchainSemaphore);
 
-        if (resultAcquire == VK_ERROR_OUT_OF_DATE_KHR || resultAcquire == VK_SUBOPTIMAL_KHR)
+        if (resultAcquire == VK_ERROR_OUT_OF_DATE_KHR)
         {
             m_IsResizeRequested = true;
             return false;
@@ -372,45 +377,49 @@ namespace MamontEngine
     {
         PROFILE_FUNCTION();
 
-        const auto      &currentFrame        = GetCurrentFrame();
-        const auto swapchainImageIndex = Swapchain.GetCurrentImageIndex();
+        const auto &currentFrame        = GetCurrentFrame();
+        const auto  swapchainImageIndex = Swapchain.GetCurrentImageIndex();
 
-        const uint64_t signalValue = ++TimelineSemaphoreValue; 
+        const uint64_t signalValue = ++TimelineSemaphoreValue;
 
         const VkCommandBufferSubmitInfo cmdInfo = vkinit::command_buffer_submit_info(cmd);
 
-        VkSemaphoreSubmitInfo waitInfo {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO};
-        waitInfo.semaphore = currentFrame.SwapchainSemaphore;
-        waitInfo.value     = 0;
-        waitInfo.stageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+        const VkSemaphoreSubmitInfo waitInfo{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
+            .semaphore = currentFrame.SwapchainSemaphore,
+            .value     = 0,
+            .stageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT
+        };
 
-        VkSemaphoreSubmitInfo signalTimeline {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO};
-        signalTimeline.semaphore = TimelineSemaphore;
-        signalTimeline.value     = signalValue; 
-        signalTimeline.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        const VkSemaphoreSubmitInfo signalTimeline{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
+            .semaphore = TimelineSemaphore,
+            .value     = signalValue,
+            .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT
+        };
 
-        VkSemaphoreSubmitInfo signalPresent {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO};
-        signalPresent.semaphore = RenderCopleteSemaphores[swapchainImageIndex];
-        signalPresent.value     = 0;
-        signalPresent.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        const VkSemaphoreSubmitInfo signalPresent{.sType     = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
+                                                  .semaphore = RenderCompleteSemaphores[swapchainImageIndex],
+                                                  .value     = 0,
+                                                  .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT};
 
         const std::array<VkSemaphoreSubmitInfo, 2> signals = {signalTimeline, signalPresent};
 
-        VkSubmitInfo2 submit{.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2};
-        submit.waitSemaphoreInfoCount   = 1;
-        submit.pWaitSemaphoreInfos      = &waitInfo;
-        submit.commandBufferInfoCount   = 1;
-        submit.pCommandBufferInfos      = &cmdInfo;
-        submit.signalSemaphoreInfoCount = static_cast<uint32_t>(signals.size());
-        submit.pSignalSemaphoreInfos    = signals.data();
+        const VkSubmitInfo2 submit{.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
+            .waitSemaphoreInfoCount   = 1,
+            .pWaitSemaphoreInfos      = &waitInfo,
+            .commandBufferInfoCount   = 1,
+            .pCommandBufferInfos      = &cmdInfo,
+            .signalSemaphoreInfoCount = static_cast<uint32_t>(signals.size()),
+            .pSignalSemaphoreInfos    = signals.data()
+        };
 
         VK_CHECK(vkQueueSubmit2(m_GraphicsQueue, 1, &submit, VK_NULL_HANDLE));
 
-        const VkResult presentResult = Swapchain.Present(m_GraphicsQueue, &RenderCopleteSemaphores[swapchainImageIndex], swapchainImageIndex);
+        const VkResult presentResult = Swapchain.Present(m_GraphicsQueue, &RenderCompleteSemaphores[swapchainImageIndex], swapchainImageIndex);
 
         if (presentResult == VK_ERROR_OUT_OF_DATE_KHR || presentResult == VK_SUBOPTIMAL_KHR)
         {
             m_IsResizeRequested = true;
+            IncrementFrameNumber();
             return false;
         }
 
@@ -535,8 +544,8 @@ namespace MamontEngine
             std::cerr << "semaphore: " << GetFrameAt(i).SwapchainSemaphore << std::endl;
         }
 
-        RenderCopleteSemaphores.resize(Swapchain.GetImages().size());
-        for (auto &semaphore : RenderCopleteSemaphores)
+        RenderCompleteSemaphores.resize(Swapchain.GetImages().size());
+        for (auto &semaphore : RenderCompleteSemaphores)
         {
             VK_CHECK(vkCreateSemaphore(device, &semaphoreCreateInfo, nullptr, &semaphore));
         }
@@ -566,7 +575,7 @@ namespace MamontEngine
             vkDestroySemaphore(device, frame.SwapchainSemaphore, nullptr);
         }
         
-        for (auto &semaphore : RenderCopleteSemaphores)
+        for (auto &semaphore : RenderCompleteSemaphores)
         {
             vkDestroySemaphore(device, semaphore, nullptr);
         }
@@ -609,13 +618,6 @@ namespace MamontEngine
 
         GlobalDescriptorAllocator.Init(device, 100, sizes);
 
-        { // Descriptor for Object (textures)
-            DescriptorLayoutBuilder layoutBuilder{};
-            layoutBuilder.AddBinding(0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 5);
-
-            RenderDescriptorLayout = layoutBuilder.Build(device, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT);
-        }
-
         {
             DescriptorLayoutBuilder builder;
             builder.AddBinding(0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
@@ -630,7 +632,6 @@ namespace MamontEngine
         }
 
         std::cerr << "GPUSceneDataDescriptorLayout: " << GPUSceneDataDescriptorLayout << std::endl;
-        std::cerr << "RenderDescriptorLayout: " << RenderDescriptorLayout << std::endl;
 
         constexpr size_t lightDataSize = sizeof(LightData);
 
@@ -641,6 +642,8 @@ namespace MamontEngine
 
             auto &globalDescriptor = frame.GlobalDescriptor;
             globalDescriptor       = GlobalDescriptorAllocator.Allocate(device, GPUSceneDataDescriptorLayout);
+            std::cerr << "globalDescriptor: " << globalDescriptor << std::endl;
+
             writer.WriteImage(0,
                               CascadeDepthImage.ImageView,
                               CascadeDepthImage.Sampler,
@@ -663,6 +666,7 @@ namespace MamontEngine
                               VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                               VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
             }
+            
             if (m_IrradianceTexture && m_IrradianceTexture->Image != VK_NULL_HANDLE && m_IrradianceTexture->Sampler != VK_NULL_HANDLE)
             {
                 writer.WriteImage(5,
@@ -700,7 +704,6 @@ namespace MamontEngine
 
             writer.UpdateSet(device, globalDescriptor);
 
-            std::cerr << "globalDescriptor: " << globalDescriptor << std::endl;
         }
     }
 
@@ -718,10 +721,7 @@ namespace MamontEngine
             frame.ViewportDescriptor = VK_NULL_HANDLE;
         }
 
-        vkDestroyDescriptorSetLayout(device, RenderDescriptorLayout, nullptr);
         vkDestroyDescriptorSetLayout(device, GPUSceneDataDescriptorLayout, nullptr);
-
-        
     }
 
     void VkContextDevice::DestroyBindlessDescriptor()
@@ -775,17 +775,17 @@ namespace MamontEngine
 
         const auto &device = LogicalDevice::GetDevice();
 
+        const auto colorFormat = Swapchain.GetImageFormat();
+        const auto depthFormat = Utils::FindDepthFormat(PhysicalDevice::GetDevice());
         constexpr VkImageUsageFlags drawImageUsages =
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-        DrawImage.Create(extent, Swapchain.GetImageFormat() /*VK_FORMAT_B8G8R8A8_UNORM*/, drawImageUsages, true);
-
-        //ImGuiView = Swapchain.GetImageView(0);
+        DrawImage.Create(extent, colorFormat, drawImageUsages, false, 1, 0, VK_NULL_HANDLE, MultiSampleTexture.Samples);
 
         std::cerr << "Image.DrawImage Image:" << DrawImage.Image << std::endl;
         std::cerr << "Image.DrawImage ImageView:" << DrawImage.ImageView << std::endl;
 
         constexpr VkImageUsageFlags depthImageUsages = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
-        DepthImage.Create(extent, Utils::FindDepthFormat(PhysicalDevice::GetDevice()) /*VK_FORMAT_D32_SFLOAT*/, depthImageUsages, false);
+        DepthImage.Create(extent, depthFormat, depthImageUsages, false, 1, 0, VK_NULL_HANDLE, MultiSampleTexture.Samples);
         ImmediateContext::ImmediateSubmit(
                 [&](VkCommandBuffer cmd)
                 { 
@@ -810,7 +810,37 @@ namespace MamontEngine
         samplerInfo.maxLod       = 1.0f;
         VK_CHECK(vkCreateSampler(device, &samplerInfo, nullptr, &ImGuiSceneSampler));
 
-        //InitShadowImages();
+        
+        // Create Multisample Textures
+        {
+
+            constexpr VmaAllocationCreateInfo allocInfo{.usage = VMA_MEMORY_USAGE_GPU_ONLY, .requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT};
+
+            const VkImageCreateInfo imageInfo =
+                    vkinit::image_create_info(colorFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, extent);
+
+            VK_CHECK(vmaCreateImage(Allocator::GetAllocator(),
+                                    &imageInfo,
+                                    &allocInfo,
+                                    &MultiSampleTexture.ResolveTexture.Image,
+                                    &MultiSampleTexture.ResolveTexture.Allocation,
+                                    &MultiSampleTexture.ResolveTexture.Info));
+            MultiSampleTexture.ResolveTexture.ImageExtent = extent;
+            MultiSampleTexture.ResolveTexture.ImageFormat = colorFormat;
+            const VkImageViewCreateInfo viewInfo = vkinit::imageviewCreateInfo(colorFormat, MultiSampleTexture.ResolveTexture.Image, VK_IMAGE_ASPECT_COLOR_BIT);
+
+            VK_CHECK(vkCreateImageView(device, &viewInfo, nullptr, &MultiSampleTexture.ResolveTexture.ImageView));
+
+            std::cerr << "ResolveTexture image: " << MultiSampleTexture.ResolveTexture.Image << std::endl;
+            std::cerr << "ResolveTexture view: " << MultiSampleTexture.ResolveTexture.ImageView << std::endl;
+
+            ImmediateContext::ImmediateSubmit(
+                    [&](VkCommandBuffer cmd)
+                    {
+                        VkUtil::transition_image(
+                                cmd, MultiSampleTexture.ResolveTexture.Image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+                    });
+        }
     }
 
     void VkContextDevice::ResizeSwapchain(const VkExtent2D& inNewExtent)
@@ -1121,6 +1151,7 @@ namespace MamontEngine
     {
         DrawImage.Destroy();
         DepthImage.Destroy();
+        MultiSampleTexture.ResolveTexture.Destroy();
 
         IdTexture.Destroy();
 

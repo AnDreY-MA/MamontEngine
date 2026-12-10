@@ -61,8 +61,9 @@ namespace MamontEngine
 
     VkResult MSwapchain::Present(VkQueue inQueue, const VkSemaphore *inRenderSemaphore, const uint32_t inImageIndex) const
     {
-        const VkPresentInfoKHR presentInfo = vkinit::present_info(&m_Swapchain, 1, inRenderSemaphore, 1, &inImageIndex);
+        PROFILE_FUNCTION();
 
+        const VkPresentInfoKHR presentInfo = vkinit::present_info(&m_Swapchain, 1, inRenderSemaphore, 1, &inImageIndex);
         const VkResult presentResult = vkQueuePresentKHR(inQueue, &presentInfo);
 
         return presentResult;
