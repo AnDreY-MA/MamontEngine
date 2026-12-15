@@ -173,7 +173,8 @@ namespace MamontEditor
         if (ImGui::MenuItem(inNameItem.data()))
         {
             auto              newEntity          = m_Scene->CreateEntity(inNameItem);
-            auto              newModel     = std::make_shared<MamontEngine::Model>(newEntity.GetID(), inPath);
+            auto              newModel     = std::make_shared<MamontEngine::Model>(newEntity.GetID());
+            newModel->Load(inPath);
             newEntity.AddComponent<MamontEngine::MeshComponent>(std::move(newModel));
             m_SelectedEntity = newEntity;
         }

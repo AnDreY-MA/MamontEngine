@@ -37,7 +37,11 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 #include <SDL3/SDL_events.h>
+
 #include <cereal/cereal.hpp>
+#include <cereal/archives/portable_binary.hpp>
+#include <cereal/archives/json.hpp>
+#include <cereal/types/vector.hpp>
 
 #include <fmt/core.h>
 #include <vk_mem_alloc.h>

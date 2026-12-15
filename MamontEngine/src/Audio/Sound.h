@@ -21,7 +21,7 @@ namespace MamontEngine
         Sound(std::string_view inFile, SoundHandle inHandle);
         ~Sound();
 
-        virtual void Load(std::string_view filePath) override;
+        virtual bool Load(std::string_view filePath) override;
 
         SoundHandle           m_Handle;
 	};

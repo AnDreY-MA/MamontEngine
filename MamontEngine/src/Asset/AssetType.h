@@ -1,0 +1,15 @@
+#pragma once
+
+namespace MamontEngine
+{
+    enum class EAssetType : uint8_t
+    {
+        None = 0,
+        Model,
+        Audio,
+        Material,
+        Texture,
+        Script,
+        Shader
+    };
+}

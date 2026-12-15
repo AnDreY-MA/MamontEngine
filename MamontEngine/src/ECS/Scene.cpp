@@ -14,10 +14,8 @@
 #include "entt/meta/meta.hpp"
 #include <fstream>
 #include <ostream>
-#include <cereal/cereal.hpp>
-#include <cereal/archives/binary.hpp>
-#include <cereal/archives/portable_binary.hpp>
 #include <cereal/types/polymorphic.hpp>
+#include <cereal/archives/binary.hpp>
 
 #include "Physics/Collision/BoxCollision.h"
 #include "Physics/Collision/SphereCollision.h"
@@ -102,7 +100,7 @@ namespace MamontEngine
 
     IMPLEMENT_REFLECT_COMPONENT(MeshComponent, "Mesh Component")
     {
-        meta.data<&MeshComponent::Mesh, entt::as_ref_t>("Model"_hs);
+        meta.data<&MeshComponent::Mesh, entt::as_ref_t>("Model"_hs).data<EAssetType::Model>("AssetType"_hs);
     }
     FINISH_REFLECT()
 

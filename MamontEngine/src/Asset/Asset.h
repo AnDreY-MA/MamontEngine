@@ -5,44 +5,39 @@
 #include <cereal/archives/portable_binary.hpp>
 #include "Core/UID.h"
 
+#include "Asset/AssetType.h"
+
 namespace MamontEngine
 {
-    enum class EAssetType : uint8_t
-    {
-        None, Model, Audio, Material, Texture, Script
-    };
-
 	class Asset
 	{
     public:
-        Asset() : m_Type(EAssetType::None)
-        {
-        }
+        Asset() = default;
 
         virtual ~Asset() = default;
 
-		virtual void Load(std::string_view filePath){}
+		virtual bool Load(std::string_view filePath) = 0;
 
         const std::filesystem::path& GetPath() const
         {
             return m_FilePath;
         }
 
-		const std::string &GetPathFile() const
+		std::string GetPathFile() const
         {
             return m_FilePath.string();
         }
 
-		const std::string& GetName() const
+		std::string GetName() const
 		{
             return m_FilePath.stem().string();
 		}
 
-        EAssetType GetType() const { return m_Type; }
+        EAssetType GetType() const noexcept { return m_Type; }
 
-        bool IsLoaded() const { return m_Loaded; }
+        bool IsLoaded() const noexcept { return m_Loaded; }
 
-        UID GetID() const { return ID; }
+        const UID& GetID() const noexcept { return ID; }
         
     protected:
         Asset(std::string_view inPath) : m_FilePath(inPath.data())
@@ -60,14 +55,15 @@ namespace MamontEngine
         std::filesystem::path m_FilePath;
         std::string           m_Name{std::string("")};
 
-        UID ID;
+        UID ID{};
 
-        EAssetType m_Type;
+        EAssetType m_Type{EAssetType::None};
 
         bool m_Loaded{false};
 
 	private:
         friend class cereal::access;
+        friend class AssetManager;
 
         template <class Archive>
         void serialize(Archive &ar)

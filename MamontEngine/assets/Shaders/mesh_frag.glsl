@@ -22,35 +22,34 @@ const mat4 biasMat = mat4(
 
 vec3 CalculalteNormal(uint hasNormalMap)
 {
-  if (hasNormalMap == 0)
-  {
-    return normalize(inNormal);
-  }
+    if (hasNormalMap == 0)
+        return normalize(inNormal);
 
-  const vec4 texel = texture(bindlessTextures[nonuniformEXT(hasNormalMap)], inUV);
-  vec3 tangent_normal = texel.xyz;
-  if (texel.w > 0.999)
-  {
-    tangent_normal = tangent_normal * 2.0 - 1.0;
-  }
-  else
-  {
-    tangent_normal.xy = texel.xw * 2.0 - 1.0;
-    tangent_normal.z = sqrt(1 - dot(tangent_normal.xy, tangent_normal.xy));
-  }
+    const vec4 texel = texture(bindlessTextures[nonuniformEXT(hasNormalMap)], inUV);
+    vec3 tangent_normal = texel.xyz;
 
-  vec3 q1 = dFdx(inPos);
-  vec3 q2 = dFdx(inPos);
-  vec2 st1 = dFdx(inUV);
-  vec2 st2 = dFdx(inUV);
+    if (texel.w > 0.999)
+    {
+        tangent_normal = tangent_normal * 2.0 - 1.0;
+    }
+    else
+    {
+        tangent_normal.xy = texel.xw * 2.0 - 1.0;
+        const float xy2 = dot(tangent_normal.xy, tangent_normal.xy);
+        tangent_normal.z = sqrt(max(0.0, 1.0 - xy2));
+    }
 
-  const vec3 N = normalize(inNormal);
-  const vec3 T = normalize(q1 * st2.t - q2 * st1.t);
-  const vec3 B = normalize(cross(N, T));
-  const mat3 TBN = mat3(T, B, N);
+    const vec3 q1 = dFdx(inPos);
+    const vec3 q2 = dFdy(inPos);
+    const vec2 st1 = dFdx(inUV);
+    const vec2 st2 = dFdy(inUV);
 
-  return normalize(TBN * tangent_normal);
-  //return vec3(1.f);
+    const vec3 N = normalize(inNormal);
+    const vec3 T = normalize(q1 * st2.t - q2 * st1.t);
+    const vec3 B = normalize(cross(N, T));
+    const mat3 TBN = mat3(T, B, N);
+
+    return normalize(TBN * tangent_normal);
 }
 
 void main()

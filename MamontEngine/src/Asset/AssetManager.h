@@ -1,20 +1,43 @@
 #pragma once
 
 #include "Asset/Asset.h"
-#include "Core/Event/EventSystem.h"
+#include "Asset/AssetRegistry.h"
 
 namespace MamontEngine
 {
-    class AssetMananger
+    class AssetManager
     {
     public:
-        static AssetMananger &Get();
+        static AssetManager &Get();
+
+        void Init(const std::filesystem::path &inPath);
+        void Shutdown();
 
         template <typename AssetClass>
-        std::shared_ptr<Asset> LoadAsset(std::string_view inPath);
+        std::shared_ptr<AssetClass> LoadAsset(std::string_view inPath);
+
+        template <typename AssetClass>
+        std::shared_ptr<AssetClass> LoadAsset(const UID & id);
+
+        std::shared_ptr<Asset> GetAsset(const UID &id);
+
+        template <typename AssetClass>
+        std::shared_ptr<AssetClass> GetAsset(const UID &id);
+
+        bool UnloadAsset(const UID &id);
 
         static std::vector<std::string> GetExtensionsFromType(EAssetType inType);
 
-        Event<Asset*> OnModelLoaded;
+    private:
+    template <typename AssetClass>
+        std::shared_ptr<AssetClass> LoadAssetFromMetadata(const AssetMetaData &metadata);
+
+    private:
+        AssetRegistry m_Registry;
+        std::filesystem::path m_RegistryPath;
+
+        std::unordered_map<UID, std::shared_ptr<Asset>> m_Assets;
+
+        bool m_Initialized{false};
     };
 }

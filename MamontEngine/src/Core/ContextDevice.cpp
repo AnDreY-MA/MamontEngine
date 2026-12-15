@@ -18,7 +18,7 @@
 
 namespace MamontEngine
 {
-    constexpr bool bUseValidationLayers = true;
+    constexpr bool bUseValidationLayers = false;
     constexpr bool bUseTracyVulkanProfile = true;
 
     constexpr uint32_t BindlessTextureBinding = 10;

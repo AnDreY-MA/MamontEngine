@@ -9,9 +9,11 @@
 #include "Graphics/Devices/LogicalDevice.h"
 #include "Graphics/Devices/PhysicalDevice.h"
 #include "Utils/Profile.h"
+#include "Utils/Reflection.h"
 #include "tracy/public/TracyClient.cpp"
 #include "Graphics/Resources/Materials/MaterialAllocator.h"
 #include "Graphics/Resources/Textures/TextureManager.h"
+#include "Graphics/Resources/Models/Model.h"
 #include "Core/JobSystem.h"
 #include "Core/Event/EventSystem.h"
 #include "Core/TimeStep.h"
@@ -20,11 +22,6 @@
 #include "Audio/AudioSystem.h"
 
 #include "Asset/AssetManager.h"
-
-static double Smoot(double value, double newValue, double alpha = 0.1)
-{
-    return value * (1.0 - alpha) + newValue * alpha;
-}
 
 namespace MamontEngine
 {
@@ -63,6 +60,7 @@ namespace MamontEngine
 
         JobSystem::Init();
 
+        AssetManager::Get().Init(DEFAULT_ASSETS_DIRECTORY + "AssetRegistry.json");
         TextureManager::GetInstance().Init();
 
         m_Scene      = std::make_shared<Scene>();
@@ -147,6 +145,8 @@ namespace MamontEngine
             m_GuiLayer.reset();
 
             ImGui_ImplVulkan_Shutdown();
+
+            AssetManager::Get().Shutdown();
 
             m_Scene.reset();
             

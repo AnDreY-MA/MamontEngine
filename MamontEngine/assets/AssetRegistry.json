@@ -1,0 +1,39 @@
+{
+    "Registry": {
+        "Version": 1,
+        "Assets": [
+            {
+                "ID": {
+                    "value0": 924864594012821485
+                },
+                "Type": 1,
+                "SourcePath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/sponza.glb",
+                "CookedPath": ""
+            },
+            {
+                "ID": {
+                    "value0": 14027498025039086405
+                },
+                "Type": 1,
+                "SourcePath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/Helmet.glb",
+                "CookedPath": ""
+            },
+            {
+                "ID": {
+                    "value0": 15347430386641448668
+                },
+                "Type": 1,
+                "SourcePath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/monkeyHD.glb",
+                "CookedPath": ""
+            },
+            {
+                "ID": {
+                    "value0": 456106289117992151
+                },
+                "Type": 1,
+                "SourcePath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/plane.glb",
+                "CookedPath": ""
+            }
+        ]
+    }
+}

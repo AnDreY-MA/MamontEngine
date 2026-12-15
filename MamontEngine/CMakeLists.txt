@@ -5,16 +5,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED True)
 
 # Gather source files
 file(GLOB_RECURSE src "src/*.h" "src/*.cpp" "src/*.hpp")
-#file(GLOB_RECURSE Core "src/Core/*.h" "src/Core/*.hpp" "src/Core/*.cpp")
-#file(GLOB_RECURSE Renderer "src/Graphics/*.h" "src/Graphics/*.hpp" "src/Graphics/*.cpp")
-#file(GLOB_RECURSE Utils "src/Utils/*.h" "src/Utils/*.hpp" "src/Utils/*.cpp")
-#file(GLOB_RECURSE ECS "src/ECS/*.h" "src/ECS/*.hpp" "src/ECS/*.cpp")
-#file(GLOB_RECURSE UI "src/UI/*.h" "src/UI/*.hpp" "src/UI/*.cpp")
-#file(GLOB_RECURSE Physics "src/Physics/*.h" "src/Physics/*.hpp" "src/Physics/*.cpp")
-#file(GLOB_RECURSE Audio "src/Audio/*.h" "src/Audio/*.hpp" "src/Audio/*.cpp")
-#file(GLOB_RECURSE Math "src/Math/*.h" "src/Math/*.hpp" "src/Math/*.cpp")
-#file(GLOB_RECURSE Asset "src/Asset/*.h" "src/Asset/*.hpp" "src/Asset/*.cpp")
-#file(GLOB_RECURSE Scripting "src/Scripting/*.h" "src/Scripting/*.hpp" "src/Scripting/*.cpp")
+
 set(SOURCE_FILES ${src})
 
 # Add library
@@ -161,7 +152,7 @@ if(NOT TARGET cereal)
   target_link_libraries(${PROJECT_NAME} PUBLIC cereal::cereal)
 endif()
 
-add_subdirectory("vendor/ImGuizmo" )
+add_subdirectory("vendor/ImGuizmo")
 
 #add_library(ImGuizmo STATIC
  #   vendor/ImGuizmo/ImGuizmo.cpp
@@ -181,6 +172,9 @@ target_compile_definitions(imguizmo PRIVATE
 target_link_libraries(imguizmo PUBLIC imgui)
 
 target_link_libraries(${PROJECT_NAME} PUBLIC imguizmo::imguizmo)
+
+#add_subdirectory("vendor/imgui-file-browser")
+
 
 FetchContent_Declare(glslang
 	GIT_REPOSITORY https://github.com/KhronosGroup/glslang.git

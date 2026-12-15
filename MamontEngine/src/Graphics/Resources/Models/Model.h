@@ -22,11 +22,10 @@ namespace MamontEngine
     public:
         explicit Model();
         explicit Model(UID inID);
-        explicit Model(UID inID, std::string_view filePath);
         
         ~Model();
 
-        virtual void Load(std::string_view filePath) override;
+        virtual bool Load(std::string_view filePath) override;
         
         void CollectDraws(DrawContext &inContext, const FrustumPlane& inFrustumPlane);
 
@@ -55,9 +54,9 @@ namespace MamontEngine
             return Bound;
         }
 
-        std::span<const std::shared_ptr<Texture>> GetTextures()
+        size_t GetTexturesSize() const
         {
-            return m_Textures;
+            return m_Textures.size();
         }
 
         bool IsDirty{false};

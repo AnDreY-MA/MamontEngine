@@ -89,7 +89,7 @@ namespace MamontEngine
         JobSystem::Execute(ctxPipelines, [&](auto &args) { m_CascadeShadowPass->CreatePipeline(layouts, m_DeviceContext.CascadeDepthImage.ImageFormat); });
         JobSystem::Execute(ctxPipelines, [&](auto &args) { m_PointShadowPass->CreatePipeline(layouts, m_DeviceContext.CascadeDepthImage.ImageFormat); });
         JobSystem::Execute(ctxPipelines, [&](auto &args) { m_SpotShadowPass->CreatePipeline(layouts, m_DeviceContext.CascadeDepthImage.ImageFormat); });
-        //JobSystem::Execute(ctxPipelines, [&](auto &args) { DebugRenderer::Init(); });
+        JobSystem::Execute(ctxPipelines, [&](auto &args) { DebugRenderer::Init(); });
         
         
         JobSystem::Wait(ctxPipelines);
@@ -195,7 +195,7 @@ namespace MamontEngine
         m_Stats.MeshDrawTime = elapsed.count() / 1000.f;
         m_Stats.DrawObjectCount = m_MainPass->GetDrawCount();
 
-        //DebugRenderer::Render(inCmd, images);
+        DebugRenderer::Render(inCmd, images);
     }
 
     void Renderer::RenderShadows(std::vector<VkCommandBuffer> &outCommandBuffers)

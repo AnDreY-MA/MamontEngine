@@ -19,7 +19,7 @@ namespace MamontEngine
 		void Init();
         void Shutdown();
 
-		uint32_t AddTexture(std::shared_ptr<Texture> &inTexture);
+		uint32_t AddTexture(const std::shared_ptr<Texture> &inTexture);
         void     RemoveTexture(uint32_t id);
 
 		std::weak_ptr<Texture> GetTexture(uint32_t id) const
@@ -32,9 +32,16 @@ namespace MamontEngine
         }
 
 		inline uint32_t GetWhiteTexture() const { return m_WhiteTextureIndex; }
+
+		inline size_t GetSize() const noexcept
+        {
+            return m_Textures.size();
+        }
 		
 	private:
         std::vector<std::shared_ptr<Texture>> m_Textures;
+
+        std::vector<uint32_t> m_FreeSlots;
 
 		mutable std::mutex m_TextureMutex;
 

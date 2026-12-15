@@ -11,7 +11,7 @@ namespace MamontEngine
 
         Material *AllocateMaterial(const EMaterialPass pass, const Material::MaterialConstants &data);
 
-        void Free(Material *material);
+        void Free(const Material *material);
 
         void Update(const Material * inMaterial);
 

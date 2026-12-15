@@ -20,6 +20,14 @@ namespace MamontEngine
     class AudioSystem;
     class Log;
 
+    struct FrameStats
+    {
+        double FrameTime{0.0};
+        double UpdateTime{0.0};
+
+        double FPS{0.0};
+    };
+
 	class MEngine
 	{
     public:

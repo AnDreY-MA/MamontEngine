@@ -6,6 +6,7 @@ namespace MamontEngine
 	class ShaderModule
 	{
     public:
+        ShaderModule() = default;
         ShaderModule(VkDevice device, std::string_view path, EShaderStage stage);
         ~ShaderModule();
 

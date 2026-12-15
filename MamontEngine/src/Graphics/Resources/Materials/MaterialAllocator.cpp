@@ -23,10 +23,7 @@ namespace MamontEngine
         uint32_t g_NextIndex{0};
 
         void Init()
-        {
-            constexpr std::array<DescriptorAllocatorGrowable::PoolSizeRatio, 1> sizes = {
-                    DescriptorAllocatorGrowable::PoolSizeRatio{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 6}, };
-            
+        {   
             const VkDevice& device = LogicalDevice::GetDevice();
 
             VkPhysicalDeviceProperties properties;
@@ -80,16 +77,16 @@ namespace MamontEngine
             Material *newMaterial = new Material();
             newMaterial->Constants    = data;
             newMaterial->PassType     = pass;
-            newMaterial->Index        = index;
+            newMaterial->BufferIndex        = index;
 
             Update(newMaterial);
 
             return newMaterial;
         }
 
-        void Free(Material *material)
+        void Free(const Material *material)
         {
-            g_Free.push_back(material->Index);
+            g_Free.push_back(material->BufferIndex);
         }
 
         void Update(const Material *inMaterial)
@@ -106,7 +103,7 @@ namespace MamontEngine
                     [&](VkCommandBuffer cmd)
                     {
                         const VkBufferCopy copy{.srcOffset = 0,
-                                                .dstOffset = inMaterial->Index * sizeof(Material::MaterialConstants),
+                                                .dstOffset = inMaterial->BufferIndex * sizeof(Material::MaterialConstants),
                             .size      = sizeof(Material::MaterialConstants)
                         };
                         vkCmdCopyBuffer(cmd, staging.Buffer, g_Buffer.Buffer, 1, &copy);

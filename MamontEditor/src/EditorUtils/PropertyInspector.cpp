@@ -15,6 +15,46 @@ namespace MamontEditor
     const std::string RootDirectories = PROJECT_ROOT_DIR;
     const std::string AssetsPath      = RootDirectories + "/MamontEngine/assets";
 
+    void InspectModelAsset(std::shared_ptr<MamontEngine::Model> &model)
+    {
+        using namespace MamontEngine;
+
+        const std::string currentName = model ? model->GetPath().stem().string() : "None";
+
+        if (ImGui::BeginCombo("##ModelAsset", currentName.c_str()))
+        {
+            const auto extensions = AssetManager::GetExtensionsFromType(EAssetType::Model);
+
+            const auto files = MamontEditor::ScanFolder(AssetsPath, extensions, true);
+
+            for (const auto &file : files)
+            {
+                const std::filesystem::path filePath{file};
+
+                const std::string displayName = filePath.lexically_relative(AssetsPath).generic_string();
+
+                const bool isSelected = model && model->GetPath() == filePath;
+
+                if (ImGui::Selectable(displayName.c_str(), isSelected))
+                {
+                    auto loadedModel = AssetManager::Get().LoadAsset<Model>(file);
+
+                    if (loadedModel)
+                    {
+                        model = std::move(loadedModel);
+                    }
+                }
+
+                if (isSelected)
+                {
+                    ImGui::SetItemDefaultFocus();
+                }
+            }
+
+            ImGui::EndCombo();
+        }
+    }
+
     void InspectProperty(entt::meta_any& property, entt::meta_data& propertyMeta, const entt::id_type propertyID)
     {
         using namespace MamontEngine;
@@ -29,9 +69,17 @@ namespace MamontEditor
 
         ImGui::Indent(10);
 
-        InspectType(label, property, propertyMeta);
+        if (auto* model = property.try_cast<std::shared_ptr<Model>>())
+        {
+            InspectModelAsset(*model);
+        }
+        else
+        {
+            InspectType(label, property, propertyMeta);
+        }
 
-        if (propertyType.is_pointer_like())
+
+       /* if (propertyType.is_pointer_like())
         {
             if (entt::meta_any ref = *property; ref && ref.allow_cast<Asset>())
             {
@@ -42,7 +90,7 @@ namespace MamontEditor
 
                     if (ImGui::BeginCombo("##File", selectedString.c_str()))
                     {
-                        const auto extensions = AssetMananger::GetExtensionsFromType(asset->GetType());
+                        const auto extensions = AssetManager::GetExtensionsFromType(asset->GetType());
                         const std::vector<std::string>       files      = MamontEditor::ScanFolder(AssetsPath, extensions, true);
                         for (const auto &file : files)
                         {
@@ -69,7 +117,7 @@ namespace MamontEditor
                         {
                             ImGui::Text("Nodes: %i", model->GetSizeNodes());
                             ImGui::Text("Meshes: %i", model->GetSizeMeshes());
-                            ImGui::Text("Textures size: %i", model->GetTextures().size());
+                            ImGui::Text("Textures size: %i", model->GetTexturesSize());
 
                             if (ImGui::TreeNodeEx("Materials"))
                             {
@@ -107,7 +155,7 @@ namespace MamontEditor
                     }
                 }
             }
-        }
+        }*/
 
         ImGui::Unindent(10);
         ImGui::Separator();

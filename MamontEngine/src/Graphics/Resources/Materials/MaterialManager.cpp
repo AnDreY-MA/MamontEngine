@@ -11,7 +11,7 @@ namespace MamontEngine
     void MaterialManager::Init()
     {
         MaterialAllocator::Init();
-        m_Materials.reserve(2 * 1024);
+        //m_Materials.reserve(2 * 1024);
     }
     void MaterialManager::Shutdown()
     {
@@ -21,7 +21,7 @@ namespace MamontEngine
     void MaterialManager::SetupDefaults()
     {
         const std::shared_ptr<Material>& newMaterial{std::shared_ptr<Material>(CreateWhiteMaterial())};
-        m_Materials.push_back(newMaterial);
+        //m_Materials.push_back(newMaterial);
         const std::string           filePath = DEFAULT_ASSETS_DIRECTORY + "Materials/M_White.masset";
         std::ofstream     file(filePath.data(), std::ios::binary);
         if (!file.is_open())
@@ -39,11 +39,20 @@ namespace MamontEngine
     MaterialManager::CreateMaterial(const EMaterialPass pass, const Material::MaterialConstants &data)
     {
         std::lock_guard lock(m_Mutex);
-        const auto newMaterial {std::shared_ptr<Material>(MaterialAllocator::AllocateMaterial(pass, data))};
+        
+        Material  *allocatedMaterial = MaterialAllocator::AllocateMaterial(pass, data);
+        const auto newMaterial{std::shared_ptr<Material>(allocatedMaterial, [](Material *ptr) { 
+            MaterialAllocator::Free(ptr);
+            delete ptr;    
+        })};
 
-        m_Materials.push_back(newMaterial);
 
         return newMaterial;
+    }
+
+    void MaterialManager::DestroyMaterial()
+    {
+
     }
 
     Material *CreateWhiteMaterial()

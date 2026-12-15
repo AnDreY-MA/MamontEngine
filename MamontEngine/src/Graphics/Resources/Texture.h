@@ -26,6 +26,11 @@ namespace MamontEngine
         VkFormat          ImageFormat{VK_FORMAT_UNDEFINED};
         VkImageLayout     Layout{VK_IMAGE_LAYOUT_UNDEFINED};
 
+        virtual bool Load(std::string_view filePath) override
+        {
+            return false;
+        }
+
         void Load(const void             *inData,
                   const VkExtent3D &inSize,
                   VkFormat          inFormat,

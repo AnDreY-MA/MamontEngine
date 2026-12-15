@@ -10,25 +10,41 @@ namespace MamontEngine
 
 		UID(const UID &) = default;
 
-		operator uint64_t()
+        explicit operator uint64_t() const noexcept
         {
             return m_Id;
         }
-        operator const uint64_t() const
+
+        operator bool() const
         {
-            return m_Id;
+            return m_Id != 0;
         }
+
+        auto operator<=>(const UID &) const = default;
 
 	private:
         uint64_t m_Id;
-
-        template <typename Archive>
-        friend void save(Archive &archive, const UID &ID);
-
-        template <typename Archive>
-        friend void load(Archive &archive, UID &ID);
 	};
 }
+
+namespace cereal
+{
+    template <typename Archive>
+    void save(Archive &archive, const MamontEngine::UID &uid)
+    {
+        const uint64_t value = static_cast<uint64_t>(uid);
+        archive(value);
+    }
+
+    template <typename Archive>
+    void load(Archive &archive, MamontEngine::UID &uid)
+    {
+        uint64_t value{};
+        archive(value);
+
+        uid = MamontEngine::UID{value};
+    }
+} // namespace cereal
 
 namespace std
 {

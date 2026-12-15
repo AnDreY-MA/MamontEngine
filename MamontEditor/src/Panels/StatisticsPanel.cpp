@@ -18,7 +18,7 @@ namespace MamontEditor
             const auto    &engine{MamontEngine::MEngine::Get()};
 
             const MamontEngine::RenderStats &stats = engine.GetStats();
-            ImGui::Text("Framerate: %f ms", io.Framerate);
+            ImGui::Text("Framerate: %f", io.Framerate);
             ImGui::Text("RenderTime: %f ms", stats.RenderTime);
 
             ImGui::Separator();
@@ -37,7 +37,6 @@ namespace MamontEditor
                 ImGui::Text("Spot Light count: %i", lightData.SpotLightCount);
             }
             ImGui::EndChild();
-
 
             OnEnd();
         }

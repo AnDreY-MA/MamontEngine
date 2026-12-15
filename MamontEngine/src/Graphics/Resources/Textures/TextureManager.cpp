@@ -18,27 +18,46 @@ namespace MamontEngine
         m_Textures.clear();
     }
 
-    uint32_t TextureManager::AddTexture(std::shared_ptr<Texture> &inTexture)
+    uint32_t TextureManager::AddTexture(const std::shared_ptr<Texture> &inTexture)
     {
         std::lock_guard lock(m_TextureMutex);
 
-        const uint32_t textureId = static_cast<uint32_t>(m_Textures.size());
+        uint32_t textureId{0};
+
+        if (!m_FreeSlots.empty())
+        {
+            textureId = m_FreeSlots.back();
+            m_FreeSlots.pop_back();
+            m_Textures[textureId] = inTexture;
+        }
+        else
+        {
+            textureId = static_cast<uint32_t>(m_Textures.size());
+            m_Textures.push_back(inTexture);
+        }
 
         auto& contextDevice = MEngine::Get().GetContextDevice();
         contextDevice.UpdateBindlessDescriptorSet(inTexture->GetDescriptorInfo(), textureId);
         inTexture->SetBindId(textureId);
-
-        m_Textures.push_back(inTexture);
 
         return textureId;
     }
 
     void TextureManager::RemoveTexture(uint32_t id)
     {
-        if (id == 0)
+        std::lock_guard lock(m_TextureMutex);
+
+        if (id >= m_Textures.size() || !m_Textures[id])
             return;
 
-        //m_Textures.erase(m_Textures.begin() + id);
+        m_Textures[id] = nullptr;
+
+        m_FreeSlots.push_back(id);
+        auto &contextDevice = MEngine::Get().GetContextDevice();
+
+        contextDevice.Deletions.PushFunction([texture = std::move(m_Textures[id])]() mutable { 
+            texture.reset();
+        });
     }
     
 } // namespace MamontEngine

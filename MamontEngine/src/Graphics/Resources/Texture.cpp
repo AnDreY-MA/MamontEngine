@@ -85,7 +85,10 @@ namespace MamontEngine
             return;
         }
 
-        TextureManager::GetInstance().RemoveTexture(m_BindId);
+        if (m_BindId != 0)
+        {
+            TextureManager::GetInstance().RemoveTexture(m_BindId);
+        }
 
         if (Sampler != VK_NULL_HANDLE)
         {
@@ -109,6 +112,8 @@ namespace MamontEngine
             vkDestroyImage(LogicalDevice::GetDevice(), Image, nullptr);
             Image = VK_NULL_HANDLE;
         }
+
+        m_BindId = 0;
     }
 
     void Texture::Create(const VkExtent3D  &inSize,
@@ -301,7 +306,8 @@ namespace MamontEngine
     {
         std::shared_ptr<Texture> newTexture = std::make_shared<Texture>();
         const uint32_t           white      = glm::packUnorm4x8(glm::vec4(1, 1, 1, 1));
-        newTexture->Load((void *)&white, VkExtent3D{1, 1, 1}, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT, true);
+        const void              *data       = static_cast<const void*>(&white);
+        newTexture->Load(data, VkExtent3D{1, 1, 1}, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT, true);
         return newTexture;
     }
 
@@ -1168,14 +1174,14 @@ namespace MamontEngine
         const VkFilter            minFilter  = ExtractFilter(inSamplerData.minFilter.value_or(fastgltf::Filter::Nearest));
         const VkSamplerMipmapMode mipmapMode = ExtractMipmapMode(inSamplerData.minFilter.value_or(fastgltf::Filter::Nearest));
 
-        VkSampler           sampler{VK_NULL_HANDLE};
-        VkSamplerCreateInfo samplerInfo{.sType      = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
-                                        .pNext      = nullptr,
-                                        .magFilter  = magFilter,
-                                        .minFilter  = minFilter,
-                                        .minLod     = 0,
-                                        .maxLod     = VK_LOD_CLAMP_NONE,
-                                        .mipmapMode = mipmapMode};
+        VkSampler                 sampler{VK_NULL_HANDLE};
+        const VkSamplerCreateInfo samplerInfo{.sType      = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+                                              .pNext      = nullptr,
+                                              .magFilter  = magFilter,
+                                              .minFilter  = minFilter,
+                                              .minLod     = 0,
+                                              .maxLod     = VK_LOD_CLAMP_NONE,
+                                              .mipmapMode = mipmapMode};
         VK_CHECK(vkCreateSampler(LogicalDevice::GetDevice(), &samplerInfo, nullptr, &sampler));
 
         return sampler;
@@ -1251,24 +1257,6 @@ namespace MamontEngine
                                                          {
                                                              const auto    *dataPtr         = array.bytes.data() + bufferView.byteOffset;
                                                              const size_t   dataSize        = bufferView.byteLength;
-                                                             ktxTexture2   *ktxTextureImage = nullptr;
-                                                             const auto     ktxBytes        = reinterpret_cast<const ktx_uint8_t *>(dataPtr);
-                                                             KTX_error_code result          = ktxTexture_CreateFromMemory(
-                                                                     ktxBytes,
-                                                                     dataSize,
-                                                                     KTX_TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT | KTX_TEXTURE_CREATE_CHECK_GLTF_BASISU_BIT,
-                                                                     (ktxTexture**)&ktxTextureImage);
-                                                             if (result == KTX_SUCCESS && ktxTextureImage)
-                                                             {
-                                                                 ME_LOG(LogTexture, Info, "Load KTX TEXTURE SUCCESS");
-                                                             }
-                                                             else
-                                                             {
-                                                                 ME_LOG(LogTexture,
-                                                                        Warning,
-                                                                        "Load KTX TEXTURE IS NOT SUCCESS, error code: {}",
-                                                                        (uint32_t)result);
-                                                             }
 
                                                              const auto *bytes = reinterpret_cast<const stbi_uc *>(array.bytes.data());
 
@@ -1294,12 +1282,6 @@ namespace MamontEngine
 
                                                                  stbi_image_free(data);
                                                              }
-
-                                                             if (ktxTextureImage)
-                                                             {
-                                                                 ktxTexture_Destroy((ktxTexture*)(ktxTextureImage));
-                                                             }
-
                                                          }},
                                        buffer.data);
                         },

@@ -29,10 +29,17 @@ namespace MamontEngine
         Log::Info("Sound desctruction");
     }
 
-    void Sound::Load(std::string_view filePath)
+    bool Sound::Load(std::string_view filePath)
     {
         m_FilePath = filePath.data();
-        MEngine::Get().GetAudioSystem().LoadSound(filePath);
+        const bool result = MEngine::Get().GetAudioSystem().LoadSound(filePath);
+        
+        if (result)
+        {
+            m_Loaded = true;
+        }
+        
+        return result;
     }
 
 

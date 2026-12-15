@@ -18,7 +18,8 @@ namespace MamontEngine
     {
         const std::string cubePath = DEFAULT_ASSETS_DIRECTORY + "Models/cube.glb";
 
-        m_Skybox = std::make_unique<Model>(0, cubePath);
+        m_Skybox = std::make_unique<Model>(0);
+        m_Skybox->Load(cubePath);
         m_Skybox->CollectDraws(m_SkyboxContext, {});
 
         const RenderObject   &object        = m_SkyboxContext.OpaqueSurfaces[0];
@@ -108,17 +109,6 @@ namespace MamontEngine
     {
         PROFILE_FUNCTION();
 
-        /*constexpr VkCommandBufferInheritanceInfo inheritanceInfo = {
-                .sType       = VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_INFO,
-                .pNext       = nullptr,
-                .renderPass  = VK_NULL_HANDLE,
-                .subpass     = 0,
-                .framebuffer = VK_NULL_HANDLE,
-        };
-
-        const VkCommandBufferBeginInfo bi = vkinit::command_buffer_begin_info(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, &inheritanceInfo);
-        VK_CHECK(vkResetCommandBuffer(cmd, 0));
-        VK_CHECK(vkBeginCommandBuffer(cmd, &bi));*/
         auto               &contextDevice = MEngine::Get().GetContextDevice();
         const RenderObject &object = m_SkyboxContext.OpaqueSurfaces[0];
 
@@ -165,7 +155,5 @@ namespace MamontEngine
         vkCmdDrawIndexed(cmd, object.IndexCount, 1, object.FirstIndex, 0, 0);
 
         vkCmdEndRendering(cmd);
-        //VK_CHECK(vkEndCommandBuffer(cmd));
-
     }
 } // namespace MamontEngine

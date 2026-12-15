@@ -45,14 +45,6 @@ namespace MamontEngine
         m_Type = EAssetType::Model;
     }
 
-    Model::Model(UID inID, std::string_view filePath) 
-        : Asset(inID)
-    {
-        m_Type = EAssetType::Model;
-
-        Load(filePath);
-    }
-
     Model::~Model()
     {
         Clear();
@@ -60,30 +52,35 @@ namespace MamontEngine
 
     void Model::Clear()
     {
-        VkBuffer indexBuffer = Buffer.IndexBuffer.Buffer;
-        VmaAllocation indexAllocation = Buffer.IndexBuffer.Allocation;
-        VkBuffer          vertexBuffer     = Buffer.VertexBuffer.Buffer;
-        VmaAllocation     vertexAllocation = Buffer.VertexBuffer.Allocation;
+        m_Loaded = false;
 
-        MEngine::Get().GetContextDevice().GetCurrentFrame().FrameQueue.PushFunction(
-                [indexBuffer, indexAllocation, vertexBuffer, vertexAllocation]()
-                {
-                    vmaDestroyBuffer(Allocator::GetAllocator(), indexBuffer, indexAllocation);
-                    vmaDestroyBuffer(Allocator::GetAllocator(), vertexBuffer, vertexAllocation);
-        });
+        const VkBuffer indexBuffer = std::exchange(Buffer.IndexBuffer.Buffer, VK_NULL_HANDLE);
+
+        const VmaAllocation indexAllocation = std::exchange(Buffer.IndexBuffer.Allocation, VK_NULL_HANDLE);
+
+        const VkBuffer vertexBuffer = std::exchange(Buffer.VertexBuffer.Buffer, VK_NULL_HANDLE);
+
+        const VmaAllocation vertexAllocation = std::exchange(Buffer.VertexBuffer.Allocation, VK_NULL_HANDLE);
+
+        if (vertexBuffer != VK_NULL_HANDLE && vertexAllocation != VK_NULL_HANDLE)
+        {
+            MEngine::Get().GetContextDevice().GetCurrentFrame().FrameQueue.PushFunction(
+                    [vertexBuffer, vertexAllocation]()
+                    {
+                        vmaDestroyBuffer(Allocator::GetAllocator(), vertexBuffer, vertexAllocation);
+                    });
+        }
+
+        if (indexBuffer != VK_NULL_HANDLE && indexAllocation != VK_NULL_HANDLE)
+        {
+            MEngine::Get().GetContextDevice().GetCurrentFrame().FrameQueue.PushFunction(
+                    [indexBuffer, indexAllocation]() { vmaDestroyBuffer(Allocator::GetAllocator(), indexBuffer, indexAllocation); });
+        }
 
         m_Nodes.clear();
 
-        for (auto &texture : m_Textures)
-        {
-            texture->Destroy();
-        }
         m_Textures.clear();
 
-        for (auto &material : m_Materials)
-        {
-            MaterialAllocator::Free(material.get());
-        }
         m_Materials.clear();
 
         m_Meshes.clear();
@@ -125,7 +122,7 @@ namespace MamontEngine
                     .VertexAddress = Buffer.VertexBuffer.Address,
                     .IndexCount  = primitive->Count,
                     .FirstIndex  = primitive->StartIndex,
-                    .MaterialIndex   = material->Index,
+                    .MaterialIndex   = material->BufferIndex,
                     .SphereBound = primitive->Bounds,
                     .Transform       = nodeMatrix,
                     .Id              = ID
@@ -137,10 +134,10 @@ namespace MamontEngine
                     inContext.OpaqueSurfaces.push_back(def);
             }
 
-            for (const auto& childNode : node.Children)
+            /*for (const auto& childNode : node.Children)
             {
                 collect(m_Nodes[childNode], inContext);
-            }
+            }*/
         });
 
         for (const auto &node : m_Nodes)
@@ -179,7 +176,7 @@ namespace MamontEngine
         }
     }
 
-    void Model::Load(std::string_view filePath)
+    bool Model::Load(std::string_view filePath)
     {
         if (m_Loaded)
         {
@@ -206,7 +203,7 @@ namespace MamontEngine
         if (!bool(gltfFile))
         {
             fmt::println("Gltf File is false");
-            return;
+            return false;
         }
         const auto type = fastgltf::determineGltfFileType(gltfFile.get());
 
@@ -216,7 +213,7 @@ namespace MamontEngine
         if (!loadResult)
         {
             fmt::println(stderr, "Failed to load glTF: {}\n", fastgltf::to_underlying(loadResult.error()));
-            return;
+            return false;
         }
 
         const fastgltf::Asset gltf = std::move(loadResult.get());
@@ -231,6 +228,8 @@ namespace MamontEngine
 
         IsDirty = true;
         m_Loaded = true;
+
+        return true;
     }
 
     void Model::LoadImages(const fastgltf::Asset &asset)
@@ -248,18 +247,17 @@ namespace MamontEngine
             JobSystem::Execute(texContext,
                                [i, textureGltf, &asset, this](const JobSystem::JobDispatchArgs &args)
                                {
-                                   const auto &image   = asset.images[textureGltf.imageIndex.value()];
                                    const auto  texture = std::shared_ptr<Texture>(CreateTextureFromGltf(asset, textureGltf));
 
                                    if (texture)
                                    {
-                                       m_Textures[i] = std::move(texture);
+                                       ME_LOG(LogModel, Info, "Loaded texture: {}, size: {}", textureGltf.name, texture->Info.size);
 
-                                       ME_LOG(LogModel, Info, "Loaded texture: {}, size: {}", image.name, texture->Info.size);
+                                       m_Textures[i] = std::move(texture);
                                    }
                                    else
                                    {
-                                       ME_LOG(LogModel, Error, "Failed to load image : {}", image.name);
+                                       ME_LOG(LogModel, Error, "Failed to load image : {}", textureGltf.name);
                                    }
                                });
         }
@@ -272,17 +270,10 @@ namespace MamontEngine
     void Model::LoadMaterials(const fastgltf::Asset &inFileAsset)
     {
         m_Materials.reserve(inFileAsset.materials.size());
-        auto defaultTexture = CreateWhiteTexture();
 
-        auto getTexture = [&](const auto &textureInfo) -> std::shared_ptr<Texture>
+        auto getTexture = [&](const fastgltf::TextureInfo &textureInfo) -> std::shared_ptr<Texture>
         {
-            if (!textureInfo.has_value())
-            {
-                fmt::println("!textureInfo.has_value()");
-                return {};
-            }
-
-            const std::size_t textureIndex = textureInfo->textureIndex;
+            const std::size_t textureIndex = textureInfo.textureIndex;
 
             if (textureIndex >= inFileAsset.textures.size())
             {
@@ -321,59 +312,46 @@ namespace MamontEngine
 
             if (mat.pbrData.baseColorTexture.has_value())
             {
-                const size_t img     = inFileAsset.textures[mat.pbrData.baseColorTexture.value().textureIndex].imageIndex.value();
-                const size_t sampler = inFileAsset.textures[mat.pbrData.baseColorTexture.value().textureIndex].samplerIndex.value();
-
-                if (auto texture = getTexture(mat.pbrData.baseColorTexture); texture)
+                if (auto texture = getTexture(mat.pbrData.baseColorTexture.value()); texture)
                 {
                     constants.BaseTextureIndex     = TextureManager::GetInstance().AddTexture(texture);
-                    constants.Flags |= Material::MaterialFlags_HasBaseColorTexture;
+                    constants.Flags |= MaterialFlags_HasBaseColorTexture;
                 }
             }
 
             if (mat.pbrData.metallicRoughnessTexture.has_value())
             {
-                const size_t img     = inFileAsset.textures[mat.pbrData.metallicRoughnessTexture.value().textureIndex].imageIndex.value();
-                const size_t sampler = inFileAsset.textures[mat.pbrData.metallicRoughnessTexture.value().textureIndex].samplerIndex.value();
-
-                if (auto texture = getTexture(mat.pbrData.metallicRoughnessTexture); texture)
+                if (auto texture = getTexture(mat.pbrData.metallicRoughnessTexture.value()); texture)
                 {
                     constants.MetalRoughTextureIndex          = TextureManager::GetInstance().AddTexture(texture);
-                    constants.Flags |= Material::MaterialFlags_HasMetalRoughTexture;
+                    constants.Flags |= MaterialFlags_HasMetalRoughTexture;
                 }
             }
 
             if (mat.normalTexture.has_value())
             {
-                const auto textureIndex                  = inFileAsset.textures[mat.normalTexture.value().textureIndex].imageIndex.value();
-                const auto samplerIndex                  = inFileAsset.textures[mat.normalTexture.value().textureIndex].samplerIndex.value();
-
-                if (auto texture = getTexture(mat.normalTexture); texture)
+                if (auto texture = getTexture(mat.normalTexture.value()); texture)
                 {
-                    constants.MetalRoughTextureIndex = TextureManager::GetInstance().AddTexture(texture);
-                    constants.Flags |= Material::MaterialFlags_HasNormalTexture;
+                    constants.NormaTextureIndex = TextureManager::GetInstance().AddTexture(texture);
+                    constants.Flags |= MaterialFlags_HasNormalTexture;
                 }
             }
             
             if (mat.emissiveTexture.has_value())
             {
-                const auto textureIndex                    = inFileAsset.textures[mat.emissiveTexture.value().textureIndex].imageIndex.value();
-                const auto samplerIndex                    = inFileAsset.textures[mat.emissiveTexture.value().textureIndex].samplerIndex.value();
-                if (auto texture = getTexture(mat.emissiveTexture); texture)
+                if (auto texture = getTexture(mat.emissiveTexture.value()); texture)
                 {
                     constants.EmmisiveTextureIndex = TextureManager::GetInstance().AddTexture(texture);
-                    constants.Flags |= Material::MaterialFlags_HasEmissiveTexture;
+                    constants.Flags |= MaterialFlags_HasEmissiveTexture;
                 }
             }
 
             if (mat.occlusionTexture.has_value())
             {
-                const auto textureIndex                     = inFileAsset.textures[mat.occlusionTexture.value().textureIndex].imageIndex.value();
-                const auto samplerIndex                     = inFileAsset.textures[mat.occlusionTexture.value().textureIndex].samplerIndex.value();
-                if (auto texture = getTexture(mat.occlusionTexture); texture)
+                if (auto texture = getTexture(mat.occlusionTexture.value()); texture)
                 {
                     constants.OcclusionTexture = TextureManager::GetInstance().AddTexture(texture);
-                    constants.Flags            |= Material::MaterialFlags_HasOcclusionTexture;
+                    constants.Flags            |= MaterialFlags_HasOcclusionTexture;
                 }
             }
 

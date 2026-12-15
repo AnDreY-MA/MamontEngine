@@ -25,7 +25,7 @@ namespace MamontEngine
         explicit Script();
         ~Script();
 
-		virtual void Load(std::string_view filePath) override;
+		virtual bool Load(std::string_view filePath) override;
 
         sol::table &GetEnvironment()
         {

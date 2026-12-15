@@ -26,7 +26,7 @@ namespace MamontEngine
     {
     }
 
-    void Script::Load(std::string_view filePath)
+    bool Script::Load(std::string_view filePath)
     {
         auto &luaState = MEngine::Get().GetScriptSystem()->GetState();
 
@@ -36,7 +36,7 @@ namespace MamontEngine
             sol::error error = loadResult;
             Log::Error("Failed load script: {}. \nError: {}", filePath.data(), error.what());
 
-            return;
+            return false;
         }
 
         if (loadResult.return_count() == 1 && loadResult[0].is<sol::table>())
@@ -47,10 +47,12 @@ namespace MamontEngine
         else
         {
             ME_LOG(LogScript, Warning, "Missing expression");
-            return;
+            return false;
         }
 
         m_Loaded          = true;
         m_FilePath        = filePath.data();
+
+        return true;
     }
 } // namespace MamontEngine
