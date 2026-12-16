@@ -5,7 +5,7 @@ namespace MamontEngine
 	class AABB
 	{
     public:
-        explicit AABB() = default;
+        AABB() = default;
         ~AABB() = default;
 
         AABB(const glm::vec3 &min, const glm::vec3 &max) : Min(glm::min(min, max)), Max(glm::max(min, max))

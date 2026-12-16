@@ -6,6 +6,8 @@
 #include "Graphics/Resources/Models/Mesh.h"
 #include "Graphics/Shader/ShaderModule.h"
 
+#include "Asset/AssetManager.h"
+#include "Asset/AssetImporter.h"
 
 #include "Utils//VkDestriptor.h"
 #include "Utils//VkInitializers.h"
@@ -14,12 +16,19 @@
 
 namespace MamontEngine
 {
+    DEFINE_LOG_CATEGORY(LogSkyPass);
+
     SkyPass::SkyPass()
     {
-        const std::string cubePath = DEFAULT_ASSETS_DIRECTORY + "Models/cube.glb";
+        const std::string sourcePath = DEFAULT_ASSETS_DIRECTORY + "Models/cube.glb";
 
-        m_Skybox = std::make_unique<Model>(0);
-        m_Skybox->Load(cubePath);
+        m_Skybox = AssetManager::Get().LoadAsset<Model>(sourcePath);
+        if (!m_Skybox)
+        {
+            ME_LOG(LogTemp, Error, "Skybox cube model is not valid");
+            return;
+        }
+
         m_Skybox->CollectDraws(m_SkyboxContext, {});
 
         const RenderObject   &object        = m_SkyboxContext.OpaqueSurfaces[0];

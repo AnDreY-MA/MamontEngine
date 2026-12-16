@@ -15,7 +15,9 @@ namespace MamontEngine
         std::filesystem::path CookedPath;
 
         uint64_t SourceHash{0};
-        uint32_t Veersion{1};
+        uint32_t Version{1};
+
+        std::string ImportKey;
 
     private:
         friend class cereal::access;
@@ -27,7 +29,8 @@ namespace MamontEngine
             archive(cereal::make_nvp("ID", ID),
                     cereal::make_nvp("Type", Type),
                     cereal::make_nvp("SourcePath", source),
-                    cereal::make_nvp("CookedPath", cooked)
+                    cereal::make_nvp("CookedPath", cooked),
+                    cereal::make_nvp("ImportKey", ImportKey)
             );
         }
         template <typename Archive>
@@ -38,7 +41,8 @@ namespace MamontEngine
             archive(cereal::make_nvp("ID", ID),
                     cereal::make_nvp("Type", Type),
                     cereal::make_nvp("SourcePath", source),
-                    cereal::make_nvp("CookedPath", cooked)
+                    cereal::make_nvp("CookedPath", cooked),
+                    cereal::make_nvp("ImportKey", ImportKey)
             );
 
             SourcePath = std::filesystem::path{source};
@@ -58,6 +62,25 @@ namespace MamontEngine
         void serialize(Archive &archive)
         {
             archive(cereal::make_nvp("Version", Version), cereal::make_nvp("Assets", Assets));
+        }
+    };
+
+    struct AssetKey
+    {
+        std::string SourcePath;
+        std::string ImportKey;
+
+        bool operator==(const AssetKey &) const = default;
+    };
+
+    struct AssetKeyHash
+    {
+        size_t operator()(const AssetKey& key) const noexcept
+        {
+            const size_t pathHash = std::hash<std::string>{}(key.SourcePath);
+            const size_t importHash = std::hash<std::string>{}(key.ImportKey);
+
+            return pathHash ^ (importHash << 1);
         }
     };
 }

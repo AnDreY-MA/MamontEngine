@@ -27,11 +27,24 @@ namespace MamontEngine
 
         void SetMatrix(const glm::mat4 inMatrix)
         {
-            glm::vec3 skew = glm::vec3(1.f);
-            glm::vec4 perspective = glm::vec4(1.0f);
-            glm::quat rotation    = glm::quat(1.0f, 0.f, 0.f, 0.f);
-            glm::decompose(inMatrix, Scale, rotation, Position, skew, perspective);
+            glm::vec3 skew{};
+            glm::vec4 perspective{};
+            glm::quat rotation{};
+
+            if (!glm::decompose(inMatrix, Scale, rotation, Position, skew, perspective))
+            {
+                return;
+            }
+
+            constexpr float EPSILON = 1e-5f;
+
+            if (glm::length(skew) > EPSILON || glm::length(glm::vec3(perspective)) > EPSILON || std::abs(perspective.w - 1.f) > EPSILON)
+            {
+                return ;
+            }
+
             Rotation = glm::eulerAngles(rotation);
+            IsDirty  = true;
         }
 
         bool operator==(const Transform &other) const
@@ -56,7 +69,4 @@ namespace MamontEngine
             return glm::quat(Rotation) * RIGHT_VECTOR;
         }
     };
-
-
 } // namespace MamontEngine
-

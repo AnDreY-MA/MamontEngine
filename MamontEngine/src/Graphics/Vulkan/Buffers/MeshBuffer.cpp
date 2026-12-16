@@ -6,8 +6,11 @@
 
 namespace MamontEngine
 {
-    void MeshBuffer::Create(std::span<uint32_t> inIndices, std::span<Vertex> inVertices)
+    void MeshBuffer::Create(std::span<const uint32_t> inIndices, std::span<const Vertex> inVertices)
     {
+        if (inIndices.empty() || inVertices.empty())
+            return;
+
         const size_t vertexBufferSize{inVertices.size() * sizeof(Vertex)};
         const size_t indexBufferSize{inIndices.size() * sizeof(uint32_t)};
 
@@ -15,12 +18,6 @@ namespace MamontEngine
                                        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT |
                                                VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
                                        VMA_MEMORY_USAGE_GPU_ONLY);
-
-        const VkBufferDeviceAddressInfo deviceAddressInfo = {
-            .sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO, 
-            .buffer = VertexBuffer.Buffer
-        };
-        VertexBuffer.Address                                      = vkGetBufferDeviceAddress(LogicalDevice::GetDevice(), &deviceAddressInfo);
 
         IndexBuffer.Create(indexBufferSize, VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, VMA_MEMORY_USAGE_GPU_ONLY);
 

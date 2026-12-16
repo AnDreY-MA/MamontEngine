@@ -18,16 +18,16 @@ namespace MamontEngine
     struct FrustumPlane;
 
     class Model : public Asset, public NonCopyable
-	{ 
+    {
     public:
         explicit Model();
         explicit Model(UID inID);
-        
+
         ~Model();
 
         virtual bool Load(std::string_view filePath) override;
-        
-        void CollectDraws(DrawContext &inContext, const FrustumPlane& inFrustumPlane);
+
+        void CollectDraws(DrawContext &inContext, const FrustumPlane &inFrustumPlane);
 
         void UpdateTransform(const glm::mat4 &inTransform);
 
@@ -44,14 +44,14 @@ namespace MamontEngine
             return m_Nodes.size();
         }
 
-        Material* GetMaterial(size_t index) const
+        Material *GetMaterial(size_t index) const
         {
             return m_Materials.at(index).get();
         }
 
         const AABB &GetBound() const
         {
-            return Bound;
+            return m_Bound;
         }
 
         size_t GetTexturesSize() const
@@ -63,19 +63,22 @@ namespace MamontEngine
         void Clear();
 
     private:
-        void                                  LoadMaterials(const fastgltf::Asset &inFileAsset);
-        void                                  LoadImages(const fastgltf::Asset &inFileAsset);
-        void                                  LoadNodes(const fastgltf::Asset &inFileAsset);
-        void                                  LoadMesh(const fastgltf::Asset &inFileAsset);
+        void LoadMaterials(const fastgltf::Asset &inFileAsset);
+        void LoadImages(const fastgltf::Asset &inFileAsset);
+        void LoadNodes(const fastgltf::Asset &inFileAsset);
+        void LoadMesh(const fastgltf::Asset &inFileAsset);
 
     private:
-        std::vector<Node>                          m_Nodes;
-        std::vector<std::shared_ptr<Texture>>       m_Textures;
-        std::vector<std::shared_ptr<Material>>      m_Materials;
-        std::vector<std::unique_ptr<Mesh>>       m_Meshes;
+        std::vector<Node>                      m_Nodes;
+        std::vector<std::shared_ptr<Texture>>  m_Textures;
+        std::vector<std::shared_ptr<Material>> m_Materials;
+        std::vector<Mesh>                      m_Meshes;
+
+        std::vector<uint32_t> m_Indices;
+        std::vector<Vertex> m_Vertices;
 
         MeshBuffer Buffer;
 
-        AABB Bound;
-	};
+        AABB m_Bound;
+    };
 }

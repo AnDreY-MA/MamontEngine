@@ -22,9 +22,13 @@ namespace MamontEngine
 		std::shared_ptr<Material>
         CreateMaterial(const EMaterialPass pass, const Material::MaterialConstants &data);
 
+		std::shared_ptr<Material> GetWhiteMaterial();
+
 		void DestroyMaterial();
 
 	private:
+        std::shared_ptr<Material> m_WhiteMaterial;
+
 		std::mutex m_Mutex;
 	};
 

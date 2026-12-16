@@ -11,6 +11,8 @@ namespace MamontEngine
     void MaterialManager::Init()
     {
         MaterialAllocator::Init();
+
+        m_WhiteMaterial = std::shared_ptr<Material>(CreateWhiteMaterial());
         //m_Materials.reserve(2 * 1024);
     }
     void MaterialManager::Shutdown()
@@ -53,6 +55,16 @@ namespace MamontEngine
     void MaterialManager::DestroyMaterial()
     {
 
+    }
+
+    std::shared_ptr<Material> MaterialManager::GetWhiteMaterial()
+    {
+        if (!m_WhiteMaterial)
+        {
+            m_WhiteMaterial = std::shared_ptr<Material>(CreateWhiteMaterial());
+        }
+
+        return m_WhiteMaterial;
     }
 
     Material *CreateWhiteMaterial()

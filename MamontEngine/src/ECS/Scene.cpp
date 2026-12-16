@@ -12,10 +12,7 @@
 #include <execution>
 #include <entt/core/hashed_string.hpp>
 #include "entt/meta/meta.hpp"
-#include <fstream>
-#include <ostream>
-#include <cereal/types/polymorphic.hpp>
-#include <cereal/archives/binary.hpp>
+
 
 #include "Physics/Collision/BoxCollision.h"
 #include "Physics/Collision/SphereCollision.h"
@@ -149,8 +146,6 @@ namespace MamontEngine
         using hs = entt::hashed_string;
         entt::meta_factory<Model>{}.type(hs{"Model"}, "Model").base<Asset>();
         entt::meta_factory<Sound>{}.type(hs{"Sound"}, "Sound").base<Asset>();
-        //entt::meta_factory<Script>{}.type(hs{"Script"}, "Script").base<Asset>();
-        //entt::meta_factory<HeroPhysics::BoxCollision>{}.type(hs{"BoxCollision"}, "BoxCollision").base<HeroPhysics::CollisionShape>();
         entt::meta_factory<Transform>{}.type(hs{"Transform"}, "Transform");
 
         m_Registry.on_destroy<Hierarchy>().connect<&Scene::OnEntityDestroyed>(*this);

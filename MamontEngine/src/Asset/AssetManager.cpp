@@ -10,7 +10,7 @@ namespace
     {
         const std::filesystem::path path{std::string(inPath)};
 
-        return std::filesystem::absolute(path).lexically_normal().generic_string();
+        return path.lexically_normal().generic_string();
     }
 }
 
@@ -18,28 +18,32 @@ namespace MamontEngine
 {
     DEFINE_LOG_CATEGORY(LogAssetManager);
 
-    static std::shared_ptr<Asset> DeserializeAsset(std::string_view inPath)
-    {
-        std::shared_ptr<Asset> asset = nullptr;
-
-        if (!std::filesystem::exists(std::filesystem::path(inPath.data())))
-        {
-            Log::Warn("Asset Manager: asset path {} not exists", inPath.data());
-            return nullptr;
-        }
-
-        std::ifstream              file(inPath.data(), std::ios::binary);
-        /*cereal::BinaryInputArchive archive(file);
-        archive(*asset);*/
-
-        return asset;
-    }
-
     AssetManager &AssetManager::Get()
     {
         static AssetManager isntance;
         return isntance;
     }
+
+    template<typename T>
+    struct AssetTraits;
+
+    template<>
+    struct AssetTraits<Model>
+    {
+        static constexpr std::string_view ImportKey = "model";
+    };
+
+    template <>
+    struct AssetTraits<Texture>
+    {
+        static constexpr std::string_view ImportKey = "texture";
+    };
+
+    template <>
+    struct AssetTraits<Material>
+    {
+        static constexpr std::string_view ImportKey = "material";
+    };
 
     void AssetManager::Init(const std::filesystem::path &inPath)
     {
@@ -85,10 +89,9 @@ namespace MamontEngine
     }
 
     template <typename AssetClass>
+        requires std::derived_from<AssetClass, Asset>
     std::shared_ptr<AssetClass> AssetManager::LoadAsset(std::string_view inPath)
     {
-        static_assert(std::is_base_of_v<Asset, AssetClass>, "AssetClass must derive from Asset");
-        
         const std::string      path{NormalizePath(inPath)};
 
         if (!std::filesystem::exists(path))
@@ -97,7 +100,9 @@ namespace MamontEngine
             return nullptr;
         }
 
-        if (const AssetMetaData *metadata = m_Registry.FindByPath(path); metadata)
+        constexpr std::string_view importKey = AssetTraits<AssetClass>::ImportKey;
+
+        if (const AssetMetaData *metadata = m_Registry.Find(path, importKey); metadata)
         {
             return LoadAssetFromMetadata<AssetClass>(*metadata);
         }
@@ -114,7 +119,8 @@ namespace MamontEngine
             .ID = asset->GetID(), 
             .Type = asset->GetType(), 
             .SourcePath = path, 
-            .CookedPath = {}
+            .CookedPath = {},
+            .ImportKey = std::string(importKey)
         };
 
         if (!m_Registry.Register(newMetadata))
@@ -129,10 +135,9 @@ namespace MamontEngine
     }
 
     template <typename AssetClass>
+        requires std::derived_from<AssetClass, Asset>
     std::shared_ptr<AssetClass> AssetManager::LoadAsset(const UID &id)
     {
-        static_assert(std::is_base_of_v<Asset, AssetClass>, "AssetClass must derive from Asset");
-
         const AssetMetaData *metadata = m_Registry.Find(id);
         
         if (!metadata)
@@ -182,12 +187,21 @@ namespace MamontEngine
             return nullptr;
         }
 
-        asset->ID         = metadata.ID;
-        asset->m_FilePath = metadata.SourcePath;
+        std::error_code ec;
 
-        if (!asset->Load(metadata.SourcePath.string()))
+        if (!std::filesystem::is_regular_file(metadata.CookedPath, ec) || ec)
         {
-            ME_LOG(LogAssetManager, Error, "Failed to load asset: {}", metadata.SourcePath.string());
+            ME_LOG(LogAssetManager, Error, "Cooked asset file does not exist: {}", metadata.CookedPath.string());
+
+            return nullptr;
+        }
+
+        asset->ID         = metadata.ID;
+        asset->m_FilePath = metadata.CookedPath;
+
+        if (!asset->Load(metadata.CookedPath.string()))
+        {
+            ME_LOG(LogAssetManager, Error, "Failed to load cooked asset: {}", metadata.CookedPath.string());
 
             return nullptr;
         }

@@ -56,7 +56,7 @@ namespace std
     {
         std::size_t operator()(const MamontEngine::UID& inID) const
         {
-            return (uint64_t)inID;
+            return static_cast<uint64_t>(inID);
         }
     };
 }

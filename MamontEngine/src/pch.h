@@ -2,6 +2,7 @@
 
 #include <iostream>
 #include <ostream>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <format>
@@ -25,7 +26,6 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/gtx/transform.hpp>
 
-
 #include "imgui/imgui.h"
 #include "imgui/imgui_internal.h"
 #include <imgui/backends/imgui_impl_vulkan.h>
@@ -40,8 +40,10 @@
 
 #include <cereal/cereal.hpp>
 #include <cereal/archives/portable_binary.hpp>
+#include <cereal/archives/binary.hpp>
 #include <cereal/archives/json.hpp>
 #include <cereal/types/vector.hpp>
+#include <cereal/types/polymorphic.hpp>
 
 #include <fmt/core.h>
 #include <vk_mem_alloc.h>

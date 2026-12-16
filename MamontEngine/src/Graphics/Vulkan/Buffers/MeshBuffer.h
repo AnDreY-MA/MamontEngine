@@ -11,6 +11,6 @@ namespace MamontEngine
         AllocatedBuffer IndexBuffer;
         AllocatedBuffer VertexBuffer;
         
-        void Create(std::span<uint32_t> inIndices, std::span<Vertex> inVertices);
+        void Create(std::span<const uint32_t> inIndices, std::span<const Vertex> inVertices);
     };
 }

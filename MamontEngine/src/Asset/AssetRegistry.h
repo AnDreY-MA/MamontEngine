@@ -12,7 +12,7 @@ namespace MamontEngine
         bool Unregister(const UID &id);
 
         [[nodiscard]] const AssetMetaData *Find(const UID &id) const;
-        [[nodiscard]] const AssetMetaData *FindByPath(std::filesystem::path inPath) const;
+        [[nodiscard]] const AssetMetaData *Find(const std::filesystem::path& inPath, std::string_view importKey) const;
 
         bool Save(const std::filesystem::path &inPath) const;
 
@@ -23,11 +23,11 @@ namespace MamontEngine
         inline void Clear()
         {
             m_Assets.clear();
-            m_PathToId.clear();
+            m_AssetKeyToId.clear();
         }
 
 	private:
         std::unordered_map<UID, AssetMetaData> m_Assets;
-        std::unordered_map<std::string, UID> m_PathToId; 
+        std::unordered_map<AssetKey, UID, AssetKeyHash> m_AssetKeyToId; 
 	};
 }

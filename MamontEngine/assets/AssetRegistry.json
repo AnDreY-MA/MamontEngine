@@ -4,35 +4,21 @@
         "Assets": [
             {
                 "ID": {
-                    "value0": 924864594012821485
+                    "value0": 12429100088037520613
                 },
                 "Type": 1,
-                "SourcePath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/sponza.glb",
-                "CookedPath": ""
+                "SourcePath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/cube.glb",
+                "CookedPath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/cube.mmesh",
+                "ImportKey": "model"
             },
             {
                 "ID": {
-                    "value0": 14027498025039086405
+                    "value0": 7910651069172078505
                 },
                 "Type": 1,
-                "SourcePath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/Helmet.glb",
-                "CookedPath": ""
-            },
-            {
-                "ID": {
-                    "value0": 15347430386641448668
-                },
-                "Type": 1,
-                "SourcePath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/monkeyHD.glb",
-                "CookedPath": ""
-            },
-            {
-                "ID": {
-                    "value0": 456106289117992151
-                },
-                "Type": 1,
-                "SourcePath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/plane.glb",
-                "CookedPath": ""
+                "SourcePath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/cube.mmesh",
+                "CookedPath": "",
+                "ImportKey": "model"
             }
         ]
     }

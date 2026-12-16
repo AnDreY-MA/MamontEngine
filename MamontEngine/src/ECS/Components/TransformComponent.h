@@ -73,7 +73,7 @@ namespace MamontEngine
         template <class Archive>
         void serialize(Archive& ar)
         {
-            ar(m_Transform.Position, m_Transform.Rotation, m_Transform.Scale);
+            ar(m_Transform);
         }
 
     };

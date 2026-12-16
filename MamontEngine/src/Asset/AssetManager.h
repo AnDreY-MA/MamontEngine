@@ -14,9 +14,11 @@ namespace MamontEngine
         void Shutdown();
 
         template <typename AssetClass>
+            requires std::derived_from<AssetClass, Asset>
         std::shared_ptr<AssetClass> LoadAsset(std::string_view inPath);
 
         template <typename AssetClass>
+            requires std::derived_from<AssetClass, Asset>
         std::shared_ptr<AssetClass> LoadAsset(const UID & id);
 
         std::shared_ptr<Asset> GetAsset(const UID &id);
@@ -25,6 +27,11 @@ namespace MamontEngine
         std::shared_ptr<AssetClass> GetAsset(const UID &id);
 
         bool UnloadAsset(const UID &id);
+
+        AssetRegistry& GetRegistry()
+        {
+            return m_Registry;
+        }
 
         static std::vector<std::string> GetExtensionsFromType(EAssetType inType);
 

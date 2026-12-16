@@ -29,11 +29,12 @@
 #include <ranges>
 
 #include "Asset/AssetManager.h"
-
-DEFINE_LOG_CATEGORY(LogModel);
+#include "Asset/AssetImporter.h"
 
 namespace MamontEngine
 {
+    DEFINE_LOG_CATEGORY(LogModel);
+
     Model::Model()
     {
         m_Type = EAssetType::Model;
@@ -94,55 +95,54 @@ namespace MamontEngine
                 continue;
 
             MaterialAllocator::Update(material.get());
-
             material->IsDirty = false;
         }
 
-        std::function<void(const Node&, DrawContext&)> collect = 
-            ([this, &collect, inFrustumPlane](const Node& node, DrawContext &inContext)
+        for (const Node &node : m_Nodes)
         {
-            const auto& currentMesh = m_Meshes[node.MeshIndex];
-            if (!currentMesh)
-                    return;
-
-            const glm::mat4 nodeMatrix = node.CurrentMatrix;
-
-
-            for (const auto &primitive : currentMesh->Primitives)
+            if (node.MeshIndex == INVALID_INDEX || node.MeshIndex >= m_Meshes.size())
             {
-                if (!primitive || !m_Materials[primitive->MaterialIndex])
+                ME_LOG(LogModel, Error, "CollectDraws: invalid mesh index");
+                continue;
+            }
+
+            const Mesh      &currentMesh = m_Meshes[node.MeshIndex];
+            const glm::mat4 &nodeMatrix  = node.CurrentMatrix;
+
+            for (const Primitive &primitive : currentMesh.Primitives)
+            {
+                /*if (primitive.MaterialIndex == INVALID_INDEX || primitive.MaterialIndex >= m_Materials.size())
+                {
+                    ME_LOG(LogModel, Error, "CollectDraws: invalid MaterialIndex, model path: {}", m_FilePath.c_str());
+                }*/
+
+                const auto &material =
+                        primitive.MaterialIndex == INVALID_INDEX ? MaterialManager::Get().GetWhiteMaterial()  : m_Materials[primitive.MaterialIndex];
+
+                if (!material)
+                {
+                    ME_LOG(LogModel, Error, "CollectDraws: material is not valid");
+
+                    continue;
+                }
+
+                if (!IsNodeVisible(inFrustumPlane, nodeMatrix, primitive.Bounds))
                     continue;
 
-                if (!IsNodeVisible(inFrustumPlane, nodeMatrix, primitive->Bounds))
-                    continue;
-
-                const auto        &material = m_Materials[primitive->MaterialIndex];
-                const RenderObject def {
-                    .IndexBuffer = Buffer.IndexBuffer.Buffer,
-                    .VertexAddress = Buffer.VertexBuffer.Address,
-                    .IndexCount  = primitive->Count,
-                    .FirstIndex  = primitive->StartIndex,
-                    .MaterialIndex   = material->BufferIndex,
-                    .SphereBound = primitive->Bounds,
-                    .Transform       = nodeMatrix,
-                    .Id              = ID
-                };
+                const RenderObject def{.IndexBuffer   = Buffer.IndexBuffer.Buffer,
+                                       .VertexAddress = Buffer.VertexBuffer.Address,
+                                       .IndexCount    = primitive.Count,
+                                       .FirstIndex    = primitive.StartIndex,
+                                       .MaterialIndex = material->BufferIndex,
+                                       .SphereBound   = primitive.Bounds,
+                                       .Transform     = nodeMatrix,
+                                       .Id            = ID};
 
                 if (material->PassType == EMaterialPass::Transparent)
                     inContext.TransparentSurfaces.push_back(def);
                 else
                     inContext.OpaqueSurfaces.push_back(def);
             }
-
-            /*for (const auto& childNode : node.Children)
-            {
-                collect(m_Nodes[childNode], inContext);
-            }*/
-        });
-
-        for (const auto &node : m_Nodes)
-        {
-            collect(node, inContext);
         }
     }
 
@@ -183,51 +183,40 @@ namespace MamontEngine
             Clear();
         }
 
-        Log::Info("Model, Loading file: {}", filePath);
+        const std::filesystem::path path{filePath};
 
-        constexpr auto supportedExtensions = fastgltf::Extensions::KHR_texture_transform | fastgltf::Extensions::KHR_texture_basisu |
-                                             fastgltf::Extensions::KHR_mesh_quantization | 
-                                             fastgltf::Extensions::KHR_materials_variants |
-                                             fastgltf::Extensions::EXT_meshopt_compression;
+        ModelData   modelData;
+        std::string error;
 
-
-        fastgltf::Parser parser(supportedExtensions);
-
-        constexpr auto gltfOptions = fastgltf::Options::AllowDouble | fastgltf::Options::LoadExternalBuffers | fastgltf::Options::LoadExternalImages |
-                                     fastgltf::Options::GenerateMeshIndices;
-        
-
-        const std::filesystem::path path = std::string{filePath};
-
-        auto gltfFile = fastgltf::MappedGltfFile::FromPath(path);
-        if (!bool(gltfFile))
+        if (!AssetArchive::Load(path, EAssetType::Model, modelData, std::nullopt, &error))
         {
-            fmt::println("Gltf File is false");
-            return false;
-        }
-        const auto type = fastgltf::determineGltfFileType(gltfFile.get());
+            ME_LOG(LogModel, Error, "Failed to load cooked model '{}': {}", path.string(), error);
 
-        auto loadResult = (type == fastgltf::GltfType::glTF) ? parser.loadGltf(gltfFile.get(), path.parent_path(), gltfOptions)
-                                                             : parser.loadGltfBinary(gltfFile.get(), path.parent_path(), gltfOptions);
-
-        if (!loadResult)
-        {
-            fmt::println(stderr, "Failed to load glTF: {}\n", fastgltf::to_underlying(loadResult.error()));
             return false;
         }
 
-        const fastgltf::Asset gltf = std::move(loadResult.get());
+        if (!ValidateModelData(modelData))
+        {
+            ME_LOG(LogModel, Error, "Invalid cooked model data: {}", path.string());
 
-        LoadImages(gltf);
-        LoadMaterials(gltf);
+            return false;
+        }
 
-        LoadMesh(gltf);
-        LoadNodes(gltf);
+        // Restore CPU-side data.
+        m_Nodes  = std::move(modelData.Nodes);
+        m_Meshes = std::move(modelData.Meshes);
 
-        m_FilePath = filePath;
+        // Restore material references later.
+        // Restore textures and materials later.
 
-        IsDirty = true;
+        // Recreate GPU resources.
+        Buffer.Create(modelData.Indices, modelData.Vertices);
+
+        m_Bound = modelData.Bound;
+
         m_Loaded = true;
+
+        ME_LOG(LogModel, Info, "Model loaded successfully: {}", path.string());
 
         return true;
     }
@@ -469,15 +458,15 @@ namespace MamontEngine
         m_Meshes.reserve(inFileAsset.meshes.size());
         for (const fastgltf::Mesh &mesh : inFileAsset.meshes)
         {
-            std::unique_ptr<Mesh> newmesh = std::make_unique<Mesh>();
-            newmesh->Name                    = mesh.name;
-            newmesh->Primitives.reserve(mesh.primitives.size());
+            Mesh newmesh{};
+            newmesh.Name                    = mesh.name;
+            newmesh.Primitives.reserve(mesh.primitives.size());
             for (const auto& p : mesh.primitives)
             {
                 const auto indice = p.indicesAccessor.has_value() ? p.indicesAccessor.value() : 0;
-                std::unique_ptr<Primitive> newPrimitive = std::make_unique<Primitive>();
-                newPrimitive->StartIndex                = static_cast<uint32_t>(indices.size());
-                newPrimitive->Count                     = static_cast<uint32_t>(inFileAsset.accessors[indice].count);
+                Primitive  newPrimitive{};
+                newPrimitive.StartIndex                = static_cast<uint32_t>(indices.size());
+                newPrimitive.Count                     = static_cast<uint32_t>(inFileAsset.accessors[indice].count);
 
                 const size_t initial_vtx = vertices.size();
 
@@ -507,7 +496,6 @@ namespace MamontEngine
                         }
                     }
                 }
-
                 
                 if (const auto pos = p.findAttribute("POSITION"); 
                     pos != p.attributes.end())
@@ -561,7 +549,7 @@ namespace MamontEngine
                                                                   [&](const glm::vec4 &v, size_t index) { vertices[initial_vtx + index].Tangent = v; });
                 }
     
-                newPrimitive->MaterialIndex = p.materialIndex.has_value() ? static_cast<uint32_t>(p.materialIndex.value()) : 0;                
+                newPrimitive.MaterialIndex = p.materialIndex.has_value() ? static_cast<uint32_t>(p.materialIndex.value()) : 0;                
 
                 auto minpos = vertices[initial_vtx].Position;
                 auto maxpos = vertices[initial_vtx].Position;
@@ -571,26 +559,27 @@ namespace MamontEngine
                     maxpos = glm::max(maxpos, vertices[i].Position);
                 }
 
-                newPrimitive->LocalBounds = AABB(minpos, maxpos);
+                newPrimitive.Bounds.Origin = (minpos + maxpos) / 2.f;
+                newPrimitive.Bounds.Extents = (maxpos - minpos) / 2.f;
+                newPrimitive.Bounds.Radius = glm::length(newPrimitive.Bounds.Extents);
 
-                newPrimitive->Bounds.Origin = (minpos + maxpos) / 2.f;
-                newPrimitive->Bounds.Extents = (maxpos - minpos) / 2.f;
-                newPrimitive->Bounds.Radius = glm::length(newPrimitive->Bounds.Extents);
-
-                newmesh->Primitives.push_back(std::move(newPrimitive));
+                newmesh.Primitives.push_back(std::move(newPrimitive));
             }
             m_Meshes.push_back(std::move(newmesh));
         }
 
-        glm::vec3 minpos = vertices[0].Position;
-        glm::vec3 maxpos = vertices[0].Position;
-        for (size_t i = 0; i < vertices.size(); ++i)
-        {
-            minpos = glm::min(minpos, vertices[i].Position);
-            maxpos = glm::max(maxpos, vertices[i].Position);
-        }
+        const auto pos = [&vertices]() {
+                glm::vec3 minpos = vertices[0].Position;
+                glm::vec3 maxpos = vertices[0].Position;
+                for (size_t i = 0; i < vertices.size(); ++i)
+                {
+                    minpos = glm::min(minpos, vertices[i].Position);
+                    maxpos = glm::max(maxpos, vertices[i].Position);
+                }
+                return std::pair{minpos, maxpos};
+        }();
 
-        Bound = AABB(minpos, maxpos);
+        m_Bound = AABB(pos.first, pos.second);
 
         Buffer.Create(indices, vertices);
     }
