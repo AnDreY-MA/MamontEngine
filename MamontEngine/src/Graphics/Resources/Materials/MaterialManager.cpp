@@ -20,29 +20,16 @@ namespace MamontEngine
         MaterialAllocator::Destroy();
     }
 
-    void MaterialManager::SetupDefaults()
-    {
-        const std::shared_ptr<Material>& newMaterial{std::shared_ptr<Material>(CreateWhiteMaterial())};
-        //m_Materials.push_back(newMaterial);
-        const std::string           filePath = DEFAULT_ASSETS_DIRECTORY + "Materials/M_White.masset";
-        std::ofstream     file(filePath.data(), std::ios::binary);
-        if (!file.is_open())
-        {
-            Log::Error("Cannot open file: {}", filePath.data());
-            return;
-        }
-
-        cereal::BinaryOutputArchive archive(file);
-
-        archive(newMaterial);
-    }
-
     std::shared_ptr<Material>
-    MaterialManager::CreateMaterial(const EMaterialPass pass, const Material::MaterialConstants &data)
+    MaterialManager::CreateMaterial(const EMaterialPass pass, const MaterialConstants &data)
     {
         std::lock_guard lock(m_Mutex);
         
-        Material  *allocatedMaterial = MaterialAllocator::AllocateMaterial(pass, data);
+        Material *allocatedMaterial = new Material();
+        allocatedMaterial->PassType = pass;
+        allocatedMaterial->Constants = data;
+        allocatedMaterial->BufferIndex = MaterialAllocator::AllocateMaterial(data);
+
         const auto newMaterial{std::shared_ptr<Material>(allocatedMaterial, [](Material *ptr) { 
             MaterialAllocator::Free(ptr);
             delete ptr;    
@@ -73,10 +60,13 @@ namespace MamontEngine
 
         const auto whiteTexture = CreateWhiteTexture();
 
-        const Material::MaterialConstants matParameters{.ColorFactors = glm::vec4(1.f)};
+        const MaterialConstants matParameters{.ColorFactors = glm::vec4(1.f)};
 
-        Material *newMaterial = MaterialAllocator::AllocateMaterial(pass, matParameters);
-        newMaterial->Name     = "M_White";
+        Material *newMaterial = new Material();
+        newMaterial->PassType = pass;
+        newMaterial->Constants = matParameters;
+        newMaterial->BufferIndex = MaterialAllocator::AllocateMaterial(matParameters);
+         
         return newMaterial;
     }
 } // namespace MamontEngine

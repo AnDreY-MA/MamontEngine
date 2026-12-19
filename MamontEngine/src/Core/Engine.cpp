@@ -23,6 +23,8 @@
 
 #include "Asset/AssetManager.h"
 
+#include "Asset/AssetImporter.h"
+
 namespace MamontEngine
 {
     MEngine       *loadedEngine         = nullptr;

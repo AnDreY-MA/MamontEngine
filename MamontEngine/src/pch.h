@@ -58,6 +58,8 @@ const std::string ROOT_DIRECTORY = PROJECT_ROOT_DIR;
 const std::string ENGINE_DIRECTORY = ROOT_DIRECTORY + "/MamontEngine";
 const std::string DEFAULT_ASSETS_DIRECTORY = ENGINE_DIRECTORY + "/assets/";
 
+static constexpr uint32_t INVALID_INDEX            = 0xFFFFFFFF;
+
 struct NonCopyable
 {
     inline constexpr NonCopyable() {}

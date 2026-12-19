@@ -41,6 +41,12 @@ namespace MamontEngine
             return false;
         }
 
+        if (metaData.ImportKey.empty())
+        {
+            ME_LOG(LogAssetRegistry, Error, "Cannot register asset with empty import key");
+            return false;
+        }
+
         const AssetKey key{.SourcePath = path, .ImportKey = metaData.ImportKey};
 
         if (m_AssetKeyToId.contains(key))

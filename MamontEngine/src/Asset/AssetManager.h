@@ -21,6 +21,8 @@ namespace MamontEngine
             requires std::derived_from<AssetClass, Asset>
         std::shared_ptr<AssetClass> LoadAsset(const UID & id);
 
+        bool ImportAsset(const std::filesystem::path &inSourcePath);
+
         std::shared_ptr<Asset> GetAsset(const UID &id);
 
         template <typename AssetClass>

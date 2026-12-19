@@ -14,10 +14,10 @@
     {                                                \
         using namespace entt;                                                           \
         using namespace MamontEngine;                                                    \
-        auto entityType = luaState["Entity"].get_or_create<sol::usertype<MamontEngine::Entity>>();    \
-        entityType.set_function("Add" #component, &Entity::AddComponent<component>);   \
-        entityType.set_function("Remove" #component, &Entity::RemoveComponent<component>);   \
-        entityType.set_function("Get" #component, &Entity::GetComponent<component>);         \
+        auto entType = luaState["Entity"].get_or_create<sol::usertype<MamontEngine::Entity>>();    \
+        entType.set_function("Add" #component, &Entity::AddComponent<component>);   \
+        entType.set_function("Remove" #component, &Entity::RemoveComponent<component>);   \
+        entType.set_function("Get" #component, &Entity::GetComponent<component>);         \
     }
 
 namespace
@@ -26,11 +26,11 @@ namespace
     {
         auto log = state.create_table("Log");
 
-        log.set_function("Info", [&](sol::this_state s, std::string_view message) { 
+        log.set_function("Info", [&](std::string_view message) { 
                 MamontEngine::Log::Info("{}", message.data());
             });
-        log.set_function("Warn", [&](sol::this_state s, std::string_view message) { MamontEngine::Log::Warn("{}", message.data()); });
-        log.set_function("Error", [&](sol::this_state s, std::string_view message) { MamontEngine::Log::Error("{}", message.data()); });
+        log.set_function("Warn", [&](std::string_view message) { MamontEngine::Log::Warn("{}", message.data()); });
+        log.set_function("Error", [&](std::string_view message) { MamontEngine::Log::Error("{}", message.data()); });
     }
 
     template <typename T, typename... Args>

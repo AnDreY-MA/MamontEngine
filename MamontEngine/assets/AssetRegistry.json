@@ -13,11 +13,20 @@
             },
             {
                 "ID": {
-                    "value0": 7910651069172078505
+                    "value0": 8918063170240998827
+                },
+                "Type": 3,
+                "SourcePath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/Helmet.glb",
+                "CookedPath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/M_Helmet_8918063170240998827.mmat",
+                "ImportKey": "material:0"
+            },
+            {
+                "ID": {
+                    "value0": 650388825982862782
                 },
                 "Type": 1,
-                "SourcePath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/cube.mmesh",
-                "CookedPath": "",
+                "SourcePath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/Helmet.glb",
+                "CookedPath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/Helmet.mmesh",
                 "ImportKey": "model"
             }
         ]

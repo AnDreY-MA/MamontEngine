@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Asset/Asset.h"
 
 namespace MamontEngine
 {
@@ -19,31 +20,52 @@ namespace MamontEngine
         MaterialFlags_HasOcclusionTexture  = 1u << 4
     };
 
-    struct Material : public NonCopyable
+    struct alignas(16) MaterialConstants
+    {
+        glm::vec4 ColorFactors = glm::vec4(1.0f);
+        float     MetalicFactor{0.f};
+        float     RoughFactor{0.f};
+        uint32_t  Flags{0};
+
+        float _pad0{0.f};
+        float _pad1{0.f};
+
+        int BaseTextureIndex{0};
+        int MetalRoughTextureIndex{0};
+        int NormaTextureIndex{0};
+        int EmmisiveTextureIndex{0};
+        int OcclusionTextureIndex{0};
+
+        float _pad2[2];
+    };
+
+    struct MaterialData
+    {
+        std::string Name{"Empty Material"};
+
+        glm::vec4 BaseColorFactor{1.f};
+        float     MetallicFactor{0.f};
+        float     RoughnessFactor{1.f};
+
+        UID BaseColorTextureID{0};
+        UID MetallicRoughnessTextureID{0};
+        UID NormalTextureID{0};
+        UID EmissiveTextureID{0};
+        UID OcclusionTextureID{0};
+
+        EMaterialPass PassType{EMaterialPass::MAIN_COLOR};
+    };
+
+    struct Material : public Asset
     {
         Material();
         ~Material();
 
-        std::string Name{std::string("Empty Material")};
+        virtual bool Load(std::string_view filePath) override;
 
-        struct alignas(16) MaterialConstants
-        {
-            glm::vec4 ColorFactors = glm::vec4(1.0f);
-            float     MetalicFactor{0.f};
-            float     RoughFactor{0.f};
-            uint32_t  Flags{0};
+        void Update();
 
-            float _pad0{0.f};
-            float _pad1{0.f};
-
-            int BaseTextureIndex{0};
-            int MetalRoughTextureIndex{0};
-            int NormaTextureIndex{0};
-            int EmmisiveTextureIndex{0};
-            int OcclusionTexture{0};
-
-            float _pad2[2];
-        } Constants;
+        void SetData(const MaterialData &inData);
 
         uint32_t BufferIndex{0};
 
@@ -51,13 +73,32 @@ namespace MamontEngine
 
         bool IsDirty{true};
 
-    private:
-        friend class cereal::access;
+        MaterialConstants Constants;
 
-        template <class Archive>
-        void serialize(Archive &ar)
-        {
-            ar(cereal::make_nvp("MaterialPass", PassType));
-        }
+    private:
+        bool BuildData();
+
+    private:
+        MaterialData m_Data;
     };
 } // namespace MamontEngine
+
+namespace cereal
+{
+    template<class Archive>
+    void serialize(Archive& ar, MamontEngine::MaterialData& data)
+    {
+        ar(
+           cereal::make_nvp("Name", data.Name),
+           cereal::make_nvp("BaseColorFactor", data.BaseColorFactor),
+           cereal::make_nvp("MetallicFactor", data.MetallicFactor),
+           cereal::make_nvp("RoughnessFactor", data.RoughnessFactor),
+           cereal::make_nvp("BaseColorTextureID", data.BaseColorTextureID),
+           cereal::make_nvp("MetallicRoughnessTextureID", data.MetallicRoughnessTextureID),
+           cereal::make_nvp("NormalTextureID", data.NormalTextureID),
+           cereal::make_nvp("EmissiveTextureID", data.EmissiveTextureID),
+           cereal::make_nvp("OcclusionTextureID", data.OcclusionTextureID),
+           cereal::make_nvp("PassType", data.PassType)
+        );
+    }
+}

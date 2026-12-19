@@ -7,7 +7,6 @@
 
 namespace MamontEngine
 {
-    static constexpr uint32_t INVALID_INDEX = 0xFFFFFFFF;
 
     enum TransformStatus : uint8_t
     {

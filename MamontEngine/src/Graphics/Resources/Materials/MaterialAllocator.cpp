@@ -17,6 +17,8 @@ namespace MamontEngine
         std::array<AllocatedBuffer, FRAME_OVERLAP> stagingBuffers{};
 
         constexpr size_t MAX_MATERIALS = 2 * 1024;
+        constexpr size_t materialConstSize = sizeof(MaterialConstants);
+
 
         std::vector<uint32_t> g_Free;
 
@@ -29,13 +31,12 @@ namespace MamontEngine
             VkPhysicalDeviceProperties properties;
             vkGetPhysicalDeviceProperties(PhysicalDevice::GetDevice(), &properties);
             const size_t minAlignment = static_cast<size_t>(properties.limits.minStorageBufferOffsetAlignment);
-            constexpr size_t materialConstSize = sizeof(Material::MaterialConstants);
 
             AlignedMaterialSize = Utils::AlignUp(materialConstSize, minAlignment);
             const size_t maxMaterialsByLimit = properties.limits.maxStorageBufferRange / AlignedMaterialSize;
             const size_t actualMaxMaterials  = std::min(MAX_MATERIALS, maxMaterialsByLimit);
 
-            g_Buffer.Create(actualMaxMaterials * sizeof(materialConstSize),
+            g_Buffer.Create(actualMaxMaterials * materialConstSize,
                             VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
                             VMA_MEMORY_USAGE_GPU_ONLY);
 
@@ -58,9 +59,9 @@ namespace MamontEngine
             g_Free.clear();
         }
 
-        Material *AllocateMaterial(const EMaterialPass pass, const Material::MaterialConstants &data)
+        uint32_t AllocateMaterial(const MaterialConstants &constants)
         {
-            uint32_t  index       = 0;
+            uint32_t index = 0;
             if (!g_Free.empty())
             {
                 index = g_Free.back();
@@ -72,39 +73,40 @@ namespace MamontEngine
                     throw std::runtime_error("Material Allocator: max materials reached!");
                 index = g_NextIndex++;
             }
-            const auto &contextDevice = MEngine::Get().GetContextDevice();
 
-            Material *newMaterial = new Material();
-            newMaterial->Constants    = data;
-            newMaterial->PassType     = pass;
-            newMaterial->BufferIndex        = index;
+            Update(index, constants);
 
-            Update(newMaterial);
-
-            return newMaterial;
+            return index;
         }
 
         void Free(const Material *material)
         {
+            if (!material)
+                return;
+            
+            const uint32_t index = material->BufferIndex;
+            if (index == INVALID_INDEX || index >= MAX_MATERIALS)
+                return;
+
             g_Free.push_back(material->BufferIndex);
         }
 
-        void Update(const Material *inMaterial)
+        void Update(uint32_t bufferIndex, const MaterialConstants &constants)
         {
-            if (!inMaterial)
+            if (bufferIndex == INVALID_INDEX)
                 return;
 
             const auto       currentFrame = MEngine::Get().GetContextDevice().GetFrame();
             AllocatedBuffer &staging      = stagingBuffers[currentFrame];
 
-            memcpy(staging.Info.pMappedData, &inMaterial->Constants, sizeof(Material::MaterialConstants));
+            memcpy(staging.Info.pMappedData, &constants, materialConstSize);
 
             ImmediateContext::ImmediateSubmit(
                     [&](VkCommandBuffer cmd)
                     {
-                        const VkBufferCopy copy{.srcOffset = 0,
-                                                .dstOffset = inMaterial->BufferIndex * sizeof(Material::MaterialConstants),
-                            .size      = sizeof(Material::MaterialConstants)
+                        const VkBufferCopy copy{.srcOffset = 0, 
+                            .dstOffset = bufferIndex * materialConstSize, 
+                            .size = materialConstSize
                         };
                         vkCmdCopyBuffer(cmd, staging.Buffer, g_Buffer.Buffer, 1, &copy);
                     });

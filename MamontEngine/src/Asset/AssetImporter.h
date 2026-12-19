@@ -12,6 +12,19 @@ namespace MamontEngine
 	using AssetImportResult = std::vector<AssetMetaData>;
 
     struct ModelData;
+    struct MaterialData;
+    class AssetRegistry;
+
+    struct AssetImportContext
+    {
+        const std::filesystem::path &SourcePath;
+        const std::filesystem::path &OutputDirectory;
+        const AssetRegistry         &Registry;
+
+        uint64_t SourceHash{0};
+
+        AssetImportResult ImportedAssets;
+    };
 
     bool ValidateModelData(const ModelData &data);
 
@@ -32,9 +45,21 @@ namespace MamontEngine
 
     private:
         
-        static std::optional<ModelData> LoadModelData(const fastgltf::Asset &inAsset);
+        static std::optional<ModelData> LoadModelData(const fastgltf::Asset       &inAsset, AssetImportContext &context);
+
         static bool LoadGeometry(const fastgltf::Asset &inAsset, ModelData& modelData);
         static bool LoadNodes(const fastgltf::Asset &inAsset, ModelData& modelData);
+        static bool LoadMaterials(const fastgltf::Asset       &inAsset,
+                                  ModelData                   &modelData, AssetImportContext& context);
+    };
+
+    class MaterialImporter
+    {
+    public:
+        static std::optional<AssetMetaData> Import(const MaterialData          &data,
+                                                   const AssetImportContext& context,
+                                                   UID                          assetID,
+                                                   std::string                  importKey);
     };
 
     class AssetArchive

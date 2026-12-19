@@ -85,10 +85,7 @@ namespace MamontEngine
             return;
         }
 
-        if (m_BindId != 0)
-        {
-            TextureManager::GetInstance().RemoveTexture(m_BindId);
-        }
+        Unregister();
 
         if (Sampler != VK_NULL_HANDLE)
         {
@@ -98,22 +95,36 @@ namespace MamontEngine
 
         if (ImageView != VK_NULL_HANDLE)
         {
-            vkDestroyImageView(device, ImageView, nullptr);
+            vkDestroyImageView(device, ImageView, nullptr); 
             ImageView = VK_NULL_HANDLE;
         }
 
-        if (Allocation != 0 && Image != VK_NULL_HANDLE)
+        if (Allocation != VK_NULL_HANDLE && Image != VK_NULL_HANDLE)
         {
             vmaDestroyImage(Allocator::GetAllocator(), Image, Allocation);
             Image = VK_NULL_HANDLE;
         }
-        else if (Allocation == nullptr && Image != VK_NULL_HANDLE)
+        else if (Allocation == VK_NULL_HANDLE && Image != VK_NULL_HANDLE)
         {
             vkDestroyImage(LogicalDevice::GetDevice(), Image, nullptr);
             Image = VK_NULL_HANDLE;
         }
 
         m_BindId = 0;
+    }
+
+    void Texture::Register(uint32_t inValue)
+    {
+        m_BindId = inValue;
+    }
+
+    void Texture::Unregister()
+    {
+        if (m_BindId == INVALID_BIND_ID)
+            return;
+
+        TextureManager::GetInstance().RemoveTexture(m_BindId);
+        m_BindId = INVALID_BIND_ID;
     }
 
     void Texture::Create(const VkExtent3D  &inSize,

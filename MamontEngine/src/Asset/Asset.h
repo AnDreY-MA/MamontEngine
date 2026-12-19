@@ -38,6 +38,7 @@ namespace MamontEngine
         bool IsLoaded() const noexcept { return m_Loaded; }
 
         const UID& GetID() const noexcept { return ID; }
+
         
     protected:
         Asset(std::string_view inPath) : m_FilePath(inPath.data())
@@ -53,7 +54,6 @@ namespace MamontEngine
 
 	protected:
         std::filesystem::path m_FilePath;
-        std::string           m_Name{std::string("")};
 
         UID ID{};
 

@@ -53,7 +53,7 @@ namespace MamontEngine
         }
 
         inline const glm::vec3& GetPosition() const { return m_Transform.Position; }
-        inline const glm::quat& GetRotation() const { return m_Transform.Rotation; }
+        inline const glm::quat& GetRotation() const { return glm::quat(m_Transform.Rotation); }
         inline const glm::vec3& GetScale() const { return m_Transform.Scale; }
 
         glm::mat4 GetLocalMatrix() const;

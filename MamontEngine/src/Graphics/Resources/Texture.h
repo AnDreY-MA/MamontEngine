@@ -11,6 +11,8 @@ namespace fastgltf
 
 namespace MamontEngine
 {
+    static constexpr uint32_t INVALID_BIND_ID = std::numeric_limits<uint32_t>::max();
+
     class Texture : public Asset
     {
     public:
@@ -40,6 +42,10 @@ namespace MamontEngine
 
         void Destroy();
 
+        // For bindless descriptor
+        void Register(uint32_t inValue);
+        void Unregister();
+
         void Create(const VkExtent3D  &inSize,
                     VkFormat           inFormat,
                     VkImageUsageFlags  inUsage,
@@ -57,11 +63,15 @@ namespace MamontEngine
             return info;
         }
 
-        inline void SetBindId(uint32_t id){ m_BindId = id; }
-        inline uint32_t GetBindID() const { return m_BindId; }
+        inline uint32_t GetBindID() const noexcept { return m_BindId; }
+
+        inline bool IsRegistered() const noexcept
+        {
+            return m_BindId != INVALID_BIND_ID;
+        }
 
     private:
-        uint32_t m_BindId{0};
+        uint32_t m_BindId{INVALID_BIND_ID};
     };
 
     Texture *LoadCubeMapTexture(const std::string &inFileName, VkFormat inFormat);

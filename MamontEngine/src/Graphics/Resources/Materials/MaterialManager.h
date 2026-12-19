@@ -11,8 +11,6 @@ namespace MamontEngine
         void Init();
         void Shutdown();
 
-		void SetupDefaults();
-
 		static MaterialManager& Get()
         {
             static MaterialManager instance;
@@ -20,7 +18,7 @@ namespace MamontEngine
         }
 
 		std::shared_ptr<Material>
-        CreateMaterial(const EMaterialPass pass, const Material::MaterialConstants &data);
+        CreateMaterial(const EMaterialPass pass, const MaterialConstants &data);
 
 		std::shared_ptr<Material> GetWhiteMaterial();
 

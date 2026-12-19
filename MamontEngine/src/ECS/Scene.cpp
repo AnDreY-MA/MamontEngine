@@ -1,4 +1,6 @@
 #include "ECS/Scene.h"
+#include "Utils/Serialization.h"
+
 #include "ECS/Entity.h"
 #include "Core/Engine.h"
 #include "Core/ContextDevice.h"
@@ -39,7 +41,6 @@
 
 #include "Scripting/Script.h"
 
-#include "Utils/Serialization.h"
 #include "Utils/Reflection.h"
 
 #include <ImGuizmo.h>
@@ -355,18 +356,14 @@ namespace MamontEngine
     Entity Scene::GetEntity(UID Id)
     {
         const auto &view = m_Registry.view<IDComponent>();
-        view.each(
-                [&](entt::entity entity, const IDComponent &id)
-                {
-                    if (id.ID == Id)
-                    {
-                        return Entity{entity, this};
-                    }
-                });
+        for (entt::entity e : view)
+        {
+            if (view.get<IDComponent>(e).ID == Id)
+                return Entity{e, this};
+        }
 
         Log::Warn("Entity not found");
         return {};
-
     }
 
     void Scene::OnTransformUpdated(entt::registry &registry, entt::entity entity)

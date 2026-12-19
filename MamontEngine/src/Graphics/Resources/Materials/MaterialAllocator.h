@@ -9,11 +9,11 @@ namespace MamontEngine
         void      Init();
         void      Destroy();
 
-        Material *AllocateMaterial(const EMaterialPass pass, const Material::MaterialConstants &data);
+        uint32_t AllocateMaterial(const MaterialConstants &constants);
 
         void Free(const Material *material);
 
-        void Update(const Material * inMaterial);
+        void Update(uint32_t bufferIndex, const MaterialConstants &constants);
 
         VkDeviceAddress GetBufferAddess();
 

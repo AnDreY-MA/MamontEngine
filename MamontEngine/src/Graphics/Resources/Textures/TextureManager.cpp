@@ -38,26 +38,29 @@ namespace MamontEngine
 
         auto& contextDevice = MEngine::Get().GetContextDevice();
         contextDevice.UpdateBindlessDescriptorSet(inTexture->GetDescriptorInfo(), textureId);
-        inTexture->SetBindId(textureId);
+        inTexture->Register(textureId);
 
         return textureId;
     }
 
     void TextureManager::RemoveTexture(uint32_t id)
     {
-        std::lock_guard lock(m_TextureMutex);
+        std::shared_ptr<Texture> texture;
 
-        if (id >= m_Textures.size() || !m_Textures[id])
-            return;
+        {
+            std::lock_guard lock(m_TextureMutex);
 
-        m_Textures[id] = nullptr;
+            if (id >= m_Textures.size() || !m_Textures[id])
+                return;
 
-        m_FreeSlots.push_back(id);
+            texture = std::move(m_Textures[id]);
+
+            m_FreeSlots.push_back(id);
+        }
+
         auto &contextDevice = MEngine::Get().GetContextDevice();
 
-        contextDevice.Deletions.PushFunction([texture = std::move(m_Textures[id])]() mutable { 
-            texture.reset();
-        });
+        contextDevice.Deletions.PushFunction([texture = std::move(texture)]() mutable { texture.reset(); });
     }
     
 } // namespace MamontEngine

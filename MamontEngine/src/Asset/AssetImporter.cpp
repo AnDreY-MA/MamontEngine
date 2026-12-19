@@ -1,6 +1,9 @@
 #include "Asset/AssetImporter.h"
+#include "Asset/AssetManager.h"
 #include <cctype>
+
 #include <Graphics/Resources/Models/Mesh.h>
+#include <Graphics/Resources/Materials/Material.h>
 
 #include "Utils/Serialization.h"
 
@@ -160,6 +163,16 @@ namespace MamontEngine
         return true;
     }
 
+    static UID ResolveAssetID(const AssetRegistry &registry, const std::filesystem::path &sourcePath, std::string_view importKey)
+    {
+        if (const auto *metadata = registry.Find(sourcePath, importKey))
+        {
+            return metadata->ID;
+        }
+
+        return UID{};
+    }
+
     struct CookedAssetHeader
     {
         static constexpr uint32_t MAGIC           = 0x4D414D45;
@@ -307,6 +320,13 @@ namespace MamontEngine
                      ModelData                           &outData,
                      std::optional<uint64_t>      inExpectedUID ,
                      std::string                 *outError);
+    template
+    bool AssetArchive::Load<MaterialData>(
+            const std::filesystem::path &inPath,
+                     EAssetType                   inExpectedType,
+                     MaterialData                           &outData,
+                     std::optional<uint64_t>      inExpectedUID ,
+                     std::string                 *outError);
 
     bool AssetImporter::CanImport(const std::filesystem::path &inPath)
     {
@@ -354,7 +374,7 @@ namespace MamontEngine
         {
             const auto sourceHash = CalculateFileHash(inSourcePath);
 
-            if (!sourceHash)
+            if (!sourceHash.has_value())
             {
                 ME_LOG(LogAssetImporter, Error, "Failed to calculate source hash: {}", inSourcePath.string());
 
@@ -374,6 +394,13 @@ namespace MamontEngine
 
             const auto type = fastgltf::determineGltfFileType(gltfFile.get());
 
+            if (type != fastgltf::GltfType::glTF && type != fastgltf::GltfType::GLB)
+            {
+                ME_LOG(LogAssetImporter, Error, "Invalid glTF file type: {}", inSourcePath.string());
+
+                return std::nullopt;
+            }
+
             auto loadResult = type == fastgltf::GltfType::glTF ? parser.loadGltf(gltfFile.get(), inSourcePath.parent_path(), Gltf_Options)
                                                                : parser.loadGltfBinary(gltfFile.get(), inSourcePath.parent_path(), Gltf_Options);
 
@@ -386,24 +413,36 @@ namespace MamontEngine
 
             fastgltf::Asset asset = std::move(loadResult.get());
 
-            auto modelData = LoadModelData(asset);
+            const auto       &registry = AssetManager::Get().GetRegistry();
 
-            const bool isValidModelData = ValidateModelData(*modelData);
+            AssetImportContext importContext{
+                .SourcePath = inSourcePath, .OutputDirectory = inOutputDirectory, 
+                .Registry = registry, 
+                .SourceHash = sourceHash.value(),
+                .ImportedAssets = {}
+            };
+            auto modelData = LoadModelData(asset, importContext);
 
-            if (!modelData || !isValidModelData)
+            if (!modelData.has_value())
             {
-                ME_LOG(LogAssetImporter, Error, "Invalid model data: {}, validate result: {}", inSourcePath.string(), isValidModelData);
+                ME_LOG(LogAssetImporter, Error, "Failed to load model data: {}", inSourcePath.string());
 
                 return std::nullopt;
             }
 
-            const UID      uid;
-            const uint64_t rawUID = static_cast<uint64_t>(uid);
+            if (!ValidateModelData(modelData.value()))
+            {
+                ME_LOG(LogAssetImporter, Error, "Invalid model data: {}", inSourcePath.string());
+
+                return std::nullopt;
+            }
 
             std::filesystem::create_directories(inOutputDirectory);
 
             const std::filesystem::path cookedPath = GetCookedPath(inSourcePath, inOutputDirectory);
 
+            const UID      uid    = ResolveAssetID(registry, inSourcePath, "model");
+            const uint64_t rawUID = static_cast<uint64_t>(uid);
             std::string error;
 
             if (!AssetArchive::Save(cookedPath, EAssetType::Model, rawUID, *modelData, &error))
@@ -413,21 +452,21 @@ namespace MamontEngine
                 return std::nullopt;
             }
 
-            AssetMetaData metadata;
-            metadata.ID         = uid;
-            metadata.Type       = EAssetType::Model;
-            metadata.SourcePath = inSourcePath.lexically_normal();
-            metadata.CookedPath = cookedPath.lexically_normal();
-            metadata.SourceHash = *sourceHash;
-            metadata.Version    = 1;
-            metadata.ImportKey  = "model";
+            const AssetMetaData metadata {
+                .ID         = uid,
+                .Type       = EAssetType::Model,
+                .SourcePath = inSourcePath.lexically_normal(),
+                .CookedPath = cookedPath.lexically_normal(),
+                .SourceHash = sourceHash.value(),
+                .Version    = 1,
+                .ImportKey  = "model"
+            };
 
-            AssetImportResult result;
-            result.emplace_back(std::move(metadata));
+            importContext.ImportedAssets.emplace_back(std::move(metadata));
 
             ME_LOG(LogAssetImporter, Info, "Model imported successfully: {}", inSourcePath.string());
 
-            return result;
+            return std::move(importContext.ImportedAssets);
         }
         catch (const std::exception &e)
         {
@@ -437,7 +476,7 @@ namespace MamontEngine
         }
     }
     
-    std::optional<ModelData> ModelImporter::LoadModelData(const fastgltf::Asset &inAsset)
+    std::optional<ModelData> ModelImporter::LoadModelData(const fastgltf::Asset       &inAsset, AssetImportContext &context)
     {
         ModelData result;
 
@@ -445,6 +484,9 @@ namespace MamontEngine
             return std::nullopt;
 
         if (!LoadNodes(inAsset, result))
+            return std::nullopt;
+
+        if (!LoadMaterials(inAsset, result, context))
             return std::nullopt;
 
         return result;
@@ -786,5 +828,95 @@ namespace MamontEngine
         modelData.Nodes = std::move(sorted);
 
         return true;
+    }
+
+    bool ModelImporter::LoadMaterials(const fastgltf::Asset       &inAsset,
+                                      ModelData                   &modelData, AssetImportContext &context)
+    {
+        modelData.MaterialIDs.reserve(inAsset.materials.size());
+
+        ME_LOG(LogAssetImporter, Info, "LoadMaterials: {}", inAsset.materials.size());
+
+        for (size_t i = 0; i < inAsset.materials.size(); ++i)
+        {
+            const auto &sourceMaterial = inAsset.materials[i];
+            const auto &pbr            = sourceMaterial.pbrData;
+
+            MaterialData materialData{.Name = sourceMaterial.name};
+
+            materialData.BaseColorFactor = glm::vec4(pbr.baseColorFactor[0], pbr.baseColorFactor[1], pbr.baseColorFactor[2], pbr.baseColorFactor[3]);
+
+            materialData.MetallicFactor  = pbr.metallicFactor;
+            materialData.RoughnessFactor = pbr.roughnessFactor;
+
+            materialData.PassType = sourceMaterial.alphaMode == fastgltf::AlphaMode::Blend ? EMaterialPass::Transparent : EMaterialPass::MAIN_COLOR;
+
+            const std::string importKey = "material:" + std::to_string(i);
+
+            const UID materialID = ResolveAssetID(context.Registry, context.SourcePath, importKey);
+
+            auto metadata = MaterialImporter::Import(materialData, context, materialID, importKey);
+
+            if (!metadata.has_value())
+            {
+                return false;
+            }
+
+            modelData.MaterialIDs.push_back(metadata->ID);
+            context.ImportedAssets.push_back(std::move(metadata.value()));
+        }
+
+        return true;
+    }
+    
+//Material
+    std::optional<AssetMetaData> MaterialImporter::Import(const MaterialData &data, const AssetImportContext &context, UID assetID, std::string importKey)
+    {
+        if (!assetID)
+        {
+            ME_LOG(LogAssetImporter, Error, "Invalid Material UID");
+            return std::nullopt;
+        }
+
+        std::error_code ec;
+
+        const auto &sourcePath = context.SourcePath;
+        const auto &outputDirectory = context.OutputDirectory;
+
+        if (!std::filesystem::is_regular_file(sourcePath, ec) || ec)
+        {
+            ME_LOG(LogAssetImporter, Error, "Material source file does not exist: {}", sourcePath.string());
+
+            return std::nullopt;
+        }
+
+        std::filesystem::create_directories(outputDirectory, ec);
+
+        if (ec)
+        {
+            ME_LOG(LogAssetImporter, Error, "Failed to create material output directory: {}", ec.message());
+            return std::nullopt;
+        }
+
+        const std::filesystem::path cookedPath =
+                outputDirectory / ("M_" + sourcePath.stem().string() + "_" + std::to_string(static_cast<uint64_t>(assetID)) + ".mmat");
+
+        if (!AssetArchive::Save(cookedPath, EAssetType::Material, static_cast<uint64_t>(assetID), data))
+        {
+            ME_LOG(LogAssetImporter, Error, "Failed to save material: {}", cookedPath.string());
+            return std::nullopt;
+        }
+
+        const AssetMetaData metadata{.ID         = assetID,
+                               .Type       = EAssetType::Material,
+                               .SourcePath = sourcePath,
+                               .CookedPath = cookedPath,
+                               .SourceHash = context.SourceHash,
+                               .Version    = 1,
+                               .ImportKey  = std::move(importKey)};
+
+        ME_LOG(LogAssetImporter, Info, "Material imported successfully: {}", cookedPath.string());
+
+        return metadata;
     }
 } // namespace MamontEngine

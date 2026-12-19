@@ -89,13 +89,12 @@ namespace MamontEngine
 
     void Model::CollectDraws(DrawContext &inContext, const FrustumPlane &inFrustumPlane)
     {
-        for (const auto &material : m_Materials)
+        for (auto &material : m_Materials)
         {
             if (!material || !material->IsDirty)
                 continue;
 
-            MaterialAllocator::Update(material.get());
-            material->IsDirty = false;
+            material->Update();
         }
 
         for (const Node &node : m_Nodes)
@@ -202,15 +201,27 @@ namespace MamontEngine
             return false;
         }
 
-        // Restore CPU-side data.
         m_Nodes  = std::move(modelData.Nodes);
         m_Meshes = std::move(modelData.Meshes);
 
-        // Restore material references later.
-        // Restore textures and materials later.
-
-        // Recreate GPU resources.
         Buffer.Create(modelData.Indices, modelData.Vertices);
+
+        m_Materials.clear();
+        m_Materials.reserve(modelData.MaterialIDs.size());
+        ME_LOG(LogModel, Info, "Load: materials size: {}", modelData.MaterialIDs.size());
+        for (const auto materialID : modelData.MaterialIDs)
+        {
+            auto material = AssetManager::Get().LoadAsset<Material>(materialID);
+
+            if (!material)
+            {
+                ME_LOG(LogModel, Error, "Failed to load material UID: {}", static_cast<uint64_t>(materialID));
+
+                return false;
+            }
+
+            m_Materials.push_back(std::move(material));
+        }
 
         m_Bound = modelData.Bound;
 
@@ -291,7 +302,7 @@ namespace MamontEngine
 
         for (const fastgltf::Material &mat : inFileAsset.materials)
         {
-            Material::MaterialConstants constants = {
+            MaterialConstants constants = {
                     .ColorFactors = glm::vec4(
                             mat.pbrData.baseColorFactor[0], mat.pbrData.baseColorFactor[1], mat.pbrData.baseColorFactor[2], mat.pbrData.baseColorFactor[3]),
                     .MetalicFactor = mat.pbrData.metallicFactor,
@@ -339,13 +350,12 @@ namespace MamontEngine
             {
                 if (auto texture = getTexture(mat.occlusionTexture.value()); texture)
                 {
-                    constants.OcclusionTexture = TextureManager::GetInstance().AddTexture(texture);
+                    constants.OcclusionTextureIndex = TextureManager::GetInstance().AddTexture(texture);
                     constants.Flags            |= MaterialFlags_HasOcclusionTexture;
                 }
             }
 
             auto newMat  = std::shared_ptr<Material>(MaterialManager::Get().CreateMaterial(passType, constants));
-            newMat->Name = mat.name;
             m_Materials.push_back(newMat);
         }
     }

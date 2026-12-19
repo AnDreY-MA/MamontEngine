@@ -1,8 +1,15 @@
 #include "Asset/AssetManager.h"
+#include "Asset/AssetImporter.h"
+
 #include <fstream>
 #include <filesystem>
+
 #include "Core/Log.h"
+
 #include <Graphics/Resources/Models/Model.h>
+#include <Graphics/Resources/Texture.h>
+#include <Graphics/Resources/Materials/Material.h>
+
 
 namespace
 {
@@ -79,6 +86,30 @@ namespace MamontEngine
 
         m_Assets.clear();
         m_Initialized = false;
+    }
+
+    bool AssetManager::ImportAsset(const std::filesystem::path &inSourcePath)
+    {
+        const auto outDirectory{inSourcePath.parent_path()};
+
+        auto importResult = AssetImporter::Import(inSourcePath, outDirectory);
+        if (!importResult.has_value())
+        {
+            ME_LOG(LogAssetManager, Error, "Import asset failed: {}", inSourcePath.generic_string());
+            return false;
+        }
+
+        auto &importAssets = importResult.value();
+        for (const auto& metadata : importAssets)
+        {
+            if (!m_Registry.Register(metadata))
+            {
+                ME_LOG(LogAssetManager, Warning, "Failed register asset, source path: {}", metadata.SourcePath.generic_string());
+            }
+        }
+
+
+        return true;
     }
 
     std::shared_ptr<Asset> AssetManager::GetAsset(const UID &id)
@@ -249,3 +280,7 @@ namespace MamontEngine
 
 template std::shared_ptr<MamontEngine::Model> MamontEngine::AssetManager::LoadAsset<MamontEngine::Model>(std::string_view);
 template std::shared_ptr<MamontEngine::Model> MamontEngine::AssetManager::LoadAsset<MamontEngine::Model>(const UID& id);
+template std::shared_ptr<MamontEngine::Material> MamontEngine::AssetManager::LoadAsset<MamontEngine::Material>(std::string_view);
+template std::shared_ptr<MamontEngine::Material> MamontEngine::AssetManager::LoadAsset<MamontEngine::Material>(const UID &id);
+template std::shared_ptr<MamontEngine::Texture> MamontEngine::AssetManager::LoadAsset<MamontEngine::Texture>(std::string_view);
+template std::shared_ptr<MamontEngine::Texture> MamontEngine::AssetManager::LoadAsset<MamontEngine::Texture>(const UID &id);
