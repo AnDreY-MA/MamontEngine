@@ -1,12 +1,13 @@
 #pragma once
 
-#include "Graphics/Resources/Texture.h"
-
-#include "Graphics/RenderData.h"
 #include "Core/FrameData.h"
+
+#include "Graphics/Resources/Textures/Texture.h"
+#include "Graphics/RenderData.h"
 #include "Graphics/Devices/PhysicalDevice.h"
 #include "Graphics/Resources/Models/Mesh.h"
 #include "Graphics/Vulkan/Swapchain.h"
+
 #include "Utils/Profile.h"
 
 namespace MamontEngine

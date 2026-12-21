@@ -30,11 +30,11 @@ namespace MamontEngine
         float _pad0{0.f};
         float _pad1{0.f};
 
-        int BaseTextureIndex{0};
-        int MetalRoughTextureIndex{0};
-        int NormaTextureIndex{0};
-        int EmmisiveTextureIndex{0};
-        int OcclusionTextureIndex{0};
+        uint32_t BaseTextureIndex{0};
+        uint32_t MetalRoughTextureIndex{0};
+        uint32_t NormaTextureIndex{0};
+        uint32_t EmmisiveTextureIndex{0};
+        uint32_t OcclusionTextureIndex{0};
 
         float _pad2[2];
     };
@@ -66,6 +66,8 @@ namespace MamontEngine
         void Update();
 
         void SetData(const MaterialData &inData);
+
+        std::string Name;
 
         uint32_t BufferIndex{0};
 

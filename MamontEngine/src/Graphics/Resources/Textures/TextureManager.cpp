@@ -1,10 +1,14 @@
 #include "Graphics/Resources/Textures/TextureManager.h"
-#include <Graphics/Resources/Texture.h>
+#include <Graphics/Resources/Textures/Texture.h>
 #include "Core/Engine.h"
 #include "Graphics/Devices/LogicalDevice.h"
 
+#include "Core/Log.h"
+
 namespace MamontEngine
 {
+    DEFINE_LOG_CATEGORY(LogTextureManager);
+
     void TextureManager::Init()
     {
         m_Textures.reserve(100);
@@ -39,6 +43,9 @@ namespace MamontEngine
         auto& contextDevice = MEngine::Get().GetContextDevice();
         contextDevice.UpdateBindlessDescriptorSet(inTexture->GetDescriptorInfo(), textureId);
         inTexture->Register(textureId);
+
+        ME_LOG(LogTextureManager, Info, "Textures size: {}", m_Textures.size());
+        ME_LOG(LogTextureManager, Info, "Texture id given: {}", textureId);
 
         return textureId;
     }

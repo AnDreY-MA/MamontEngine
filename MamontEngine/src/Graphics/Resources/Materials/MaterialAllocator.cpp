@@ -5,11 +5,14 @@
 #include "Graphics/Devices/PhysicalDevice.h"
 #include "Graphics/Vulkan/Buffers/Buffer.h"
 #include "Core/Engine.h"
+#include "Core/Log.h"
 #include "Math/Color.h"
 #include "Graphics/Vulkan/ImmediateContext.h"
 
 namespace MamontEngine
 {
+    DEFINE_LOG_CATEGORY(LogMaterialAllocator);
+
     namespace MaterialAllocator
     {
         VkDeviceSize                AlignedMaterialSize{0};
@@ -48,8 +51,6 @@ namespace MamontEngine
 
         void Destroy()
         {
-            const VkDevice &device = LogicalDevice::GetDevice();
-
             for (auto &sBuffer : stagingBuffers)
             {
                 sBuffer.Destroy();
@@ -70,7 +71,11 @@ namespace MamontEngine
             else
             {
                 if (g_NextIndex >= MAX_MATERIALS)
-                    throw std::runtime_error("Material Allocator: max materials reached!");
+                {
+                    ME_LOG(LogMaterialAllocator, Error, "Material Allocator: max materials reached!");
+                    return INVALID_INDEX;
+                }
+                    
                 index = g_NextIndex++;
             }
 

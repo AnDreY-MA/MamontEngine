@@ -7,7 +7,8 @@
 #include "Core/Log.h"
 
 #include <Graphics/Resources/Models/Model.h>
-#include <Graphics/Resources/Texture.h>
+#include <Graphics/Resources/Textures/Texture.h>
+#include <Graphics/Resources/Textures/TextureManager.h>
 #include <Graphics/Resources/Materials/Material.h>
 
 
@@ -235,6 +236,11 @@ namespace MamontEngine
             ME_LOG(LogAssetManager, Error, "Failed to load cooked asset: {}", metadata.CookedPath.string());
 
             return nullptr;
+        }
+
+        if constexpr (std::same_as<AssetClass, Texture>)
+        {
+            TextureManager::GetInstance().AddTexture(asset);
         }
 
         m_Assets.emplace(metadata.ID, asset);

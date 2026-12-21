@@ -1,6 +1,6 @@
 ﻿#include "VkImages.h"
 #include "VkInitializers.h"
-#include "Graphics/Resources/Texture.h"
+#include "Graphics/Resources/Textures/Texture.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #include <stb/include/stb_image.h>

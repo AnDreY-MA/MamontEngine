@@ -1,6 +1,6 @@
 #include "Asset/AssetLoader.h"
 #include "Graphics/Resources/Models/Model.h"
-#include "Graphics/Resources/Texture.h"
+#include "Graphics/Resources/Textures/Texture.h"
 
 namespace MamontEngine
 {

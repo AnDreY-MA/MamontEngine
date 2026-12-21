@@ -1,5 +1,5 @@
 #include "Graphics/Resources/Materials/MaterialManager.h"
-#include "Graphics/Resources/Texture.h"
+#include "Graphics/Resources/Textures/Texture.h"
 #include "MaterialAllocator.h"
 #include <cereal/types/memory.hpp>
 #include <cereal/archives/binary.hpp>

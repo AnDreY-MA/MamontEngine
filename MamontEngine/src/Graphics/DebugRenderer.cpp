@@ -4,7 +4,7 @@
 #include "Core/Log.h"
 #include "Graphics/Devices/LogicalDevice.h"
 #include "Graphics/Resources/Models/Mesh.h"
-#include "Graphics/Resources/Texture.h"
+#include "Graphics/Resources/Textures/Texture.h"
 #include "Graphics/Vulkan/Allocator.h"
 #include "Graphics/Vulkan/Buffers/Buffer.h"
 #include "Graphics/Vulkan/Pipelines/PipelineData.h"

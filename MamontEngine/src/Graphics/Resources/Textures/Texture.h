@@ -13,6 +13,45 @@ namespace MamontEngine
 {
     static constexpr uint32_t INVALID_BIND_ID = std::numeric_limits<uint32_t>::max();
 
+    enum class ETextureFilter : uint8_t
+    {
+        Linear, Nearest
+    };
+
+    enum class ETextureWrap : uint8_t
+    {
+        Repeat = 0, MirroredRepeat, ClampToEdge 
+    };
+
+    enum class EColorSpace : uint8_t
+    {
+        Linear, SRGB
+    };
+
+    struct SamplerData
+    {
+        ETextureFilter MinFilter{ETextureFilter::Linear};
+        ETextureFilter MagFilter{ETextureFilter::Linear};
+
+        ETextureWrap WrapU{ETextureWrap::Repeat};
+        ETextureWrap WrapV{ETextureWrap::Repeat};
+    };
+
+    struct TextureData
+    {
+        uint32_t Width{0};
+        uint32_t Height{0};
+        uint32_t Chanels{4};
+
+        SamplerData Sampler;
+
+        std::vector<uint8_t> Pixels;
+
+        std::string Name{std::string("EmptyName")};
+        
+        EColorSpace ColorSpace{EColorSpace::Linear};
+    };
+
     class Texture : public Asset
     {
     public:
@@ -28,10 +67,7 @@ namespace MamontEngine
         VkFormat          ImageFormat{VK_FORMAT_UNDEFINED};
         VkImageLayout     Layout{VK_IMAGE_LAYOUT_UNDEFINED};
 
-        virtual bool Load(std::string_view filePath) override
-        {
-            return false;
-        }
+        virtual bool Load(std::string_view filePath) override;
 
         void Load(const void             *inData,
                   const VkExtent3D &inSize,
@@ -89,3 +125,18 @@ namespace MamontEngine
     Texture *CreateTextureFromGltf(const fastgltf::Asset &asset, const fastgltf::Texture &gltfTexture);
 
 } // namespace MamontEngine
+
+namespace cereal
+{
+    template <class Archive>
+    void serialize(Archive& ar, MamontEngine::SamplerData& data)
+    {
+        ar(data.MinFilter, data.MagFilter, data.WrapU, data.WrapV);
+    }
+
+    template<class Archive>
+    void serialize(Archive& ar, MamontEngine::TextureData& data)
+    {
+        ar(data.Width, data.Height, data.Chanels, data.ColorSpace, data.Pixels, data.Name, data.Sampler);
+    }
+}

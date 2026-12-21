@@ -15,7 +15,7 @@
 #include "Graphics/Resources/Materials/MaterialManager.h"
 #include "Graphics/Resources/Textures/TextureManager.h"
 #include "Graphics/Devices/LogicalDevice.h"
-#include "Graphics/Resources/Texture.h"
+#include "Graphics/Resources/Textures/Texture.h"
 #include "Graphics/Vulkan/Allocator.h"
 #include "Graphics/RenderData.h"
 #include "Graphics/Frustum.h"
@@ -110,10 +110,20 @@ namespace MamontEngine
 
             for (const Primitive &primitive : currentMesh.Primitives)
             {
-                /*if (primitive.MaterialIndex == INVALID_INDEX || primitive.MaterialIndex >= m_Materials.size())
+                if (primitive.MaterialIndex == INVALID_INDEX)
                 {
-                    ME_LOG(LogModel, Error, "CollectDraws: invalid MaterialIndex, model path: {}", m_FilePath.c_str());
-                }*/
+                    // Use default white material.
+                    ME_LOG(LogModel, Error, "primitive.MaterialIndex == INVALID_INDEX");
+                }
+                else if (primitive.MaterialIndex >= m_Materials.size())
+                {
+                    ME_LOG(LogModel,
+                           Error,
+                           "CollectDraws: Invalid material index. "
+                           "MaterialIndex={}, MaterialsCount={}",
+                           primitive.MaterialIndex,
+                           m_Materials.size());
+                }
 
                 const auto &material =
                         primitive.MaterialIndex == INVALID_INDEX ? MaterialManager::Get().GetWhiteMaterial()  : m_Materials[primitive.MaterialIndex];
@@ -179,55 +189,60 @@ namespace MamontEngine
     {
         if (m_Loaded)
         {
-            Clear();
+            return true;
         }
 
-        const std::filesystem::path path{filePath};
+        ME_LOG(LogModel, Info, "Textures size: {}", TextureManager::GetInstance().GetSize());
 
-        ModelData   modelData;
+        ModelData   data;
         std::string error;
 
-        if (!AssetArchive::Load(path, EAssetType::Model, modelData, std::nullopt, &error))
+        if (!AssetArchive::Load(std::filesystem::path{filePath}, EAssetType::Model, data, static_cast<uint64_t>(GetID()), &error))
         {
-            ME_LOG(LogModel, Error, "Failed to load cooked model '{}': {}", path.string(), error);
+            ME_LOG(LogModel, Error, "Failed to load model '{}': {}", filePath, error);
 
             return false;
         }
 
-        if (!ValidateModelData(modelData))
+        if (!ValidateModelData(data))
         {
-            ME_LOG(LogModel, Error, "Invalid cooked model data: {}", path.string());
-
+            ME_LOG(LogModel, Error, "Failed Validate ModelData");
             return false;
         }
 
-        m_Nodes  = std::move(modelData.Nodes);
-        m_Meshes = std::move(modelData.Meshes);
+        
 
-        Buffer.Create(modelData.Indices, modelData.Vertices);
+        std::vector<std::shared_ptr<Material>> materials;
+        materials.reserve(data.MaterialIDs.size());
 
-        m_Materials.clear();
-        m_Materials.reserve(modelData.MaterialIDs.size());
-        ME_LOG(LogModel, Info, "Load: materials size: {}", modelData.MaterialIDs.size());
-        for (const auto materialID : modelData.MaterialIDs)
+        auto &assetManager = AssetManager::Get();
+
+        for (const UID materialID : data.MaterialIDs)
         {
-            auto material = AssetManager::Get().LoadAsset<Material>(materialID);
+            auto material = assetManager.LoadAsset<Material>(materialID);
 
-            if (!material)
+            if (!material || !material->IsLoaded())
             {
-                ME_LOG(LogModel, Error, "Failed to load material UID: {}", static_cast<uint64_t>(materialID));
-
+                ME_LOG(LogModel, Error, "Failed to load material {} for model '{}'", static_cast<uint64_t>(materialID), filePath);
                 return false;
             }
 
-            m_Materials.push_back(std::move(material));
+            materials.emplace_back(std::move(material));
         }
 
-        m_Bound = modelData.Bound;
+        
+
+        Buffer.Create(data.Indices, data.Vertices);
+
+        m_Materials = std::move(materials);
+        m_Meshes      = std::move(data.Meshes);
+        m_Nodes       = std::move(data.Nodes);
+        m_Bound       = data.Bound;
 
         m_Loaded = true;
+        IsDirty  = true;
 
-        ME_LOG(LogModel, Info, "Model loaded successfully: {}", path.string());
+        ME_LOG(LogModel, Info, "Textures size: {}", TextureManager::GetInstance().GetSize());
 
         return true;
     }

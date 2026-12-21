@@ -13,6 +13,8 @@ namespace MamontEngine
 
     struct ModelData;
     struct MaterialData;
+    struct TextureData;
+    struct GltfTextureIDs;
     class AssetRegistry;
 
     struct AssetImportContext
@@ -26,7 +28,11 @@ namespace MamontEngine
         AssetImportResult ImportedAssets;
     };
 
+    
+
     bool ValidateModelData(const ModelData &data);
+
+    bool ValidateTextureData(const TextureData &data);
 
 	class AssetImporter
 	{
@@ -49,8 +55,8 @@ namespace MamontEngine
 
         static bool LoadGeometry(const fastgltf::Asset &inAsset, ModelData& modelData);
         static bool LoadNodes(const fastgltf::Asset &inAsset, ModelData& modelData);
-        static bool LoadMaterials(const fastgltf::Asset       &inAsset,
-                                  ModelData                   &modelData, AssetImportContext& context);
+        static bool LoadMaterials(const fastgltf::Asset       &inAsset, ModelData &modelData, std::span<const GltfTextureIDs> textureIDs, AssetImportContext &context);
+        static bool LoadTextures(const fastgltf::Asset &asset, std::vector<GltfTextureIDs> &textureIDs, AssetImportContext &context);
     };
 
     class MaterialImporter
@@ -60,6 +66,12 @@ namespace MamontEngine
                                                    const AssetImportContext& context,
                                                    UID                          assetID,
                                                    std::string                  importKey);
+    };
+
+    class TextureImporter
+    {
+    public:
+        static std::optional<AssetMetaData> Import(const TextureData &data, const AssetImportContext &context, UID assetID, std::string importKey);
     };
 
     class AssetArchive

@@ -4,6 +4,7 @@
 
 #include <Graphics/Resources/Models/Mesh.h>
 #include <Graphics/Resources/Materials/Material.h>
+#include <Graphics/Resources/Textures/Texture.h>
 
 #include "Utils/Serialization.h"
 
@@ -14,6 +15,8 @@
 #include <fastgltf/tools.hpp>
 #include <fastgltf/parser.hpp>
 #include <fastgltf/glm_element_traits.hpp>
+
+#include "stb_image.h"
 
 namespace
 {
@@ -163,6 +166,25 @@ namespace MamontEngine
         return true;
     }
 
+    bool ValidateTextureData(const TextureData &data)
+    {
+        if (data.Width == 0 || data.Height == 0)
+            return false;
+
+        constexpr size_t bytesPerPixel = 4;
+        constexpr size_t maxSize       = std::numeric_limits<size_t>::max();
+
+        const size_t width  = data.Width;
+        const size_t height = data.Height;
+
+        if (width > maxSize / bytesPerPixel / height)
+            return false;
+
+        const size_t expectedSize = width * height * bytesPerPixel;
+
+        return data.Pixels.size() == expectedSize;
+    }
+
     static UID ResolveAssetID(const AssetRegistry &registry, const std::filesystem::path &sourcePath, std::string_view importKey)
     {
         if (const auto *metadata = registry.Find(sourcePath, importKey))
@@ -171,6 +193,253 @@ namespace MamontEngine
         }
 
         return UID{};
+    }
+
+    static std::optional<TextureData> MakeTextureData(stbi_uc *pixels, int width, int height)
+    {
+        const std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> image(pixels, stbi_image_free);
+
+        if (!image || width <= 0 || height <= 0)
+            return std::nullopt;
+
+        const size_t w = static_cast<size_t>(width);
+        const size_t h = static_cast<size_t>(height);
+
+        if (w > std::numeric_limits<size_t>::max() / 4 / h)
+            return std::nullopt;
+
+        const size_t dataSize = w * h * 4;
+
+        TextureData data{
+            .Width = static_cast<uint32_t>(width), 
+            .Height = static_cast<uint32_t>(height)
+        };
+
+        data.Pixels.assign(image.get(), image.get() + dataSize);
+
+        return data;
+    }
+
+    static std::optional<TextureData> DecodeImageFromMemory(const void *bytes, size_t size)
+    {
+        if (!bytes || size == 0 || size > std::numeric_limits<int>::max())
+        {
+            return std::nullopt;
+        }
+
+        int width{0};
+        int height{0};
+        int channels{0};
+
+        auto *pixels = stbi_load_from_memory(static_cast<const stbi_uc *>(bytes), static_cast<int>(size), &width, &height, &channels, STBI_rgb_alpha);
+
+        return MakeTextureData(pixels, width, height);
+    }
+
+    static std::optional<TextureData> DecodeImageFromFile(const std::filesystem::path &path)
+    {
+        int width{0};
+        int height{0};
+        int channels{0};
+
+        auto *pixels = stbi_load(path.string().c_str(), &width, &height, &channels, STBI_rgb_alpha);
+
+        return MakeTextureData(pixels, width, height);
+    }
+
+    static std::optional<TextureData> DecodeImageFromGltf(const fastgltf::Asset &asset, const fastgltf::Image &image, const std::filesystem::path &sourcePath)
+    {
+        using Result = std::optional<TextureData>;
+
+        return std::visit(fastgltf::visitor{[&](const fastgltf::sources::URI &source) -> Result
+                                            {
+                                                if (source.fileByteOffset != 0 || !source.uri->isLocalPath())
+                                                {
+                                                    return std::nullopt;
+                                                }
+
+                                                const auto &uri = *source.uri;
+
+                                                const std::filesystem::path imagePath{std::string{uri.path().begin(), uri.path().end()}};
+
+                                                return DecodeImageFromFile(sourcePath.parent_path() / imagePath);
+                                            },
+
+                                            [&](const fastgltf::sources::BufferView &source) -> Result
+                                            {
+                                                if (source.bufferViewIndex >= asset.bufferViews.size())
+                                                    return std::nullopt;
+
+                                                const auto &view = asset.bufferViews[source.bufferViewIndex];
+
+                                                if (view.bufferIndex >= asset.buffers.size())
+                                                    return std::nullopt;
+
+                                                const auto &buffer = asset.buffers[view.bufferIndex];
+
+                                                return std::visit(
+                                                        [&](const auto &storage) -> Result
+                                                        {
+                                                            if constexpr (requires {
+                                                                              storage.bytes.data();
+                                                                              storage.bytes.size();
+                                                                          })
+                                                            {
+                                                                const size_t size   = storage.bytes.size();
+                                                                const size_t offset = view.byteOffset;
+                                                                const size_t length = view.byteLength;
+
+                                                                if (length == 0 || offset > size || length > size - offset)
+                                                                {
+                                                                    return std::nullopt;
+                                                                }
+
+                                                                return DecodeImageFromMemory(storage.bytes.data() + offset, length);
+                                                            }
+                                                            else
+                                                            {
+                                                                return std::nullopt;
+                                                            }
+                                                        },
+                                                        buffer.data);
+                                            },
+
+                                            [](const auto &source) -> Result
+                                            {
+                                                if constexpr (requires {
+                                                                  source.bytes.data();
+                                                                  source.bytes.size();
+                                                              })
+                                                {
+                                                    return DecodeImageFromMemory(source.bytes.data(), source.bytes.size());
+                                                }
+                                                else
+                                                {
+                                                    return std::nullopt;
+                                                }
+                                            }},
+                          image.data);
+    }
+    
+    static ETextureFilter ConvertFilter(fastgltf::Filter filter)
+    {
+        switch (filter)
+        {
+            case fastgltf::Filter::Nearest:
+            case fastgltf::Filter::NearestMipMapNearest:
+            case fastgltf::Filter::NearestMipMapLinear:
+                return ETextureFilter::Nearest;
+
+            default:
+                return ETextureFilter::Linear;
+        }
+    }
+
+    static ETextureWrap ConvertWrap(fastgltf::Wrap wrap)
+    {
+        switch (wrap)
+        {
+            case fastgltf::Wrap::ClampToEdge:
+                return ETextureWrap::ClampToEdge;
+
+            case fastgltf::Wrap::MirroredRepeat:
+                return ETextureWrap::MirroredRepeat;
+
+            default:
+                return ETextureWrap::Repeat;
+        }
+    }
+
+    static SamplerData ConvertSampler(const fastgltf::Sampler &sampler)
+    {
+        SamplerData data;
+        data.MinFilter = ConvertFilter(sampler.minFilter.value_or(fastgltf::Filter::Linear));
+        data.MagFilter = ConvertFilter(sampler.magFilter.value_or(fastgltf::Filter::Linear));
+        data.WrapU     = ConvertWrap(sampler.wrapS);
+        data.WrapV     = ConvertWrap(sampler.wrapT);
+
+        return data;
+    }
+
+    struct GltfTextureIDs
+    {
+        UID Linear{0};
+        UID SRGB{0};
+
+        [[nodiscard]]
+        UID Get(EColorSpace colorSpace) const;
+    };
+
+    struct GltfTextureUsage
+    {
+        bool Linear{false};
+        bool SRGB{false};
+    };
+
+    static std::vector<GltfTextureUsage> CollectTextureUsage(const fastgltf::Asset &asset)
+    {
+        std::vector<GltfTextureUsage> usage(asset.textures.size());
+
+        const auto mark = [&](const auto &textureInfo, EColorSpace colorSpace)
+        {
+            if (!textureInfo)
+                return;
+
+            const size_t index = textureInfo->textureIndex;
+
+            if (index >= usage.size())
+                return;
+
+            if (colorSpace == EColorSpace::SRGB)
+                usage[index].SRGB = true;
+            else
+                usage[index].Linear = true;
+        };
+
+        for (const auto &material : asset.materials)
+        {
+            mark(material.pbrData.baseColorTexture, EColorSpace::SRGB);
+
+            mark(material.emissiveTexture, EColorSpace::SRGB);
+
+            mark(material.pbrData.metallicRoughnessTexture, EColorSpace::Linear);
+
+            mark(material.normalTexture, EColorSpace::Linear);
+
+            mark(material.occlusionTexture, EColorSpace::Linear);
+        }
+
+        return usage;
+    }
+
+
+    template <typename TextureInfo>
+    static bool ResolveTextureID(const TextureInfo &textureInfo, std::span<const GltfTextureIDs> textureIDs, EColorSpace colorSpace, UID &outID)
+    {
+        outID = UID{0};
+
+        if (!textureInfo.has_value())
+            return true;
+
+        const size_t index = textureInfo->textureIndex;
+
+        if (index >= textureIDs.size())
+        {
+            ME_LOG(LogAssetImporter, Error, "Invalid texture index: {}", index);
+
+            return false;
+        }
+
+        outID = textureIDs[index].Get(colorSpace);
+
+        if (!outID)
+        {
+            ME_LOG(LogAssetImporter, Error, "Texture {} was not imported", index);
+
+            return false;
+        }
+
+        return true;
     }
 
     struct CookedAssetHeader
@@ -313,20 +582,7 @@ namespace MamontEngine
         }
     }
 
-    template
-    bool AssetArchive::Load<ModelData>(
-            const std::filesystem::path &inPath,
-                     EAssetType                   inExpectedType,
-                     ModelData                           &outData,
-                     std::optional<uint64_t>      inExpectedUID ,
-                     std::string                 *outError);
-    template
-    bool AssetArchive::Load<MaterialData>(
-            const std::filesystem::path &inPath,
-                     EAssetType                   inExpectedType,
-                     MaterialData                           &outData,
-                     std::optional<uint64_t>      inExpectedUID ,
-                     std::string                 *outError);
+    
 
     bool AssetImporter::CanImport(const std::filesystem::path &inPath)
     {
@@ -486,8 +742,13 @@ namespace MamontEngine
         if (!LoadNodes(inAsset, result))
             return std::nullopt;
 
-        if (!LoadMaterials(inAsset, result, context))
+        std::vector<GltfTextureIDs> textureIDs;
+        if (!LoadTextures(inAsset, textureIDs, context))
             return std::nullopt;
+
+        if (!LoadMaterials(inAsset, result, textureIDs, context))
+            return std::nullopt;
+        
 
         return result;
     }
@@ -503,7 +764,7 @@ namespace MamontEngine
             Mesh mesh;
             mesh.Name = sourceMesh.name;
             mesh.Primitives.reserve(sourceMesh.primitives.size());
-
+             
             for (const auto &sourcePrimitive : sourceMesh.primitives)
             {
                 const auto positionAttribute = sourcePrimitive.findAttribute("POSITION");
@@ -542,12 +803,33 @@ namespace MamontEngine
 
                 const uint32_t baseVertex = static_cast<uint32_t>(modelData.Vertices.size());
 
-                Primitive primitive;
+                Primitive primitive{};
                 primitive.StartIndex = static_cast<uint32_t>(modelData.Indices.size());
 
 // ToDo: replace for sourcePrimitive.materialIndex
                 primitive.MaterialIndex = INVALID_INDEX;
-                    //sourcePrimitive.materialIndex.has_value() ? static_cast<uint32_t>(sourcePrimitive.materialIndex.value()) : INVALID_INDEX;
+
+                if (sourcePrimitive.materialIndex.has_value())
+                {
+                    const size_t materialIndex = sourcePrimitive.materialIndex.value();
+
+                    if (materialIndex >= inAsset.materials.size() || materialIndex >= INVALID_INDEX)
+                    {
+                        ME_LOG(LogAssetImporter, Error, "Primitive has invalid material index: {}", materialIndex);
+                        return false;
+                    }
+
+                    primitive.MaterialIndex = static_cast<uint32_t>(materialIndex);
+                }
+
+                ME_LOG(LogAssetImporter,
+                       Info,
+                       "LoadGeometry: Mesh='{}', HasMaterial={}, "
+                       "MaterialIndex={}, MaterialsCount={}",
+                       mesh.Name,
+                       sourcePrimitive.materialIndex.has_value(),
+                       primitive.MaterialIndex,
+                       inAsset.materials.size());
 
                 modelData.Vertices.resize(modelData.Vertices.size() + vertexCount);
 
@@ -831,45 +1113,185 @@ namespace MamontEngine
     }
 
     bool ModelImporter::LoadMaterials(const fastgltf::Asset       &inAsset,
-                                      ModelData                   &modelData, AssetImportContext &context)
+                                      ModelData                         &modelData,
+                                      std::span<const GltfTextureIDs> textureIDs,
+                                      AssetImportContext                &context)
     {
+        modelData.MaterialIDs.clear();
         modelData.MaterialIDs.reserve(inAsset.materials.size());
 
-        ME_LOG(LogAssetImporter, Info, "LoadMaterials: {}", inAsset.materials.size());
+        ME_LOG(LogAssetImporter, Info, "LoadMaterials: Texture size: {}", textureIDs.size());
+
+        for (const auto& id : textureIDs)
+        {
+            ME_LOG(LogAssetImporter, Info, "LoadMaterials: Texture linear: {}", static_cast<uint64_t>(id.Linear));
+            ME_LOG(LogAssetImporter, Info, "LoadMaterials: Texture srgb: {}", static_cast<uint64_t>(id.SRGB));
+        }
 
         for (size_t i = 0; i < inAsset.materials.size(); ++i)
         {
-            const auto &sourceMaterial = inAsset.materials[i];
-            const auto &pbr            = sourceMaterial.pbrData;
+            const auto &material = inAsset.materials[i];
+            const auto &pbr      = material.pbrData;
 
-            MaterialData materialData{.Name = sourceMaterial.name};
+            MaterialData data{
+                .Name = material.name
+            };
 
-            materialData.BaseColorFactor = glm::vec4(pbr.baseColorFactor[0], pbr.baseColorFactor[1], pbr.baseColorFactor[2], pbr.baseColorFactor[3]);
+            data.BaseColorFactor = glm::vec4{pbr.baseColorFactor[0], pbr.baseColorFactor[1], pbr.baseColorFactor[2], pbr.baseColorFactor[3]};
 
-            materialData.MetallicFactor  = pbr.metallicFactor;
-            materialData.RoughnessFactor = pbr.roughnessFactor;
+            data.MetallicFactor  = pbr.metallicFactor;
+            data.RoughnessFactor = pbr.roughnessFactor;
 
-            materialData.PassType = sourceMaterial.alphaMode == fastgltf::AlphaMode::Blend ? EMaterialPass::Transparent : EMaterialPass::MAIN_COLOR;
+            data.PassType = material.alphaMode == fastgltf::AlphaMode::Blend ? EMaterialPass::Transparent : EMaterialPass::MAIN_COLOR;
 
-            const std::string importKey = "material:" + std::to_string(i);
-
-            const UID materialID = ResolveAssetID(context.Registry, context.SourcePath, importKey);
-
-            auto metadata = MaterialImporter::Import(materialData, context, materialID, importKey);
-
-            if (!metadata.has_value())
+            // Base Color
+            if (!ResolveTextureID(pbr.baseColorTexture, textureIDs, EColorSpace::SRGB, data.BaseColorTextureID))
             {
+                ME_LOG(LogAssetImporter, Info, "LoadMaterials: Failed resolve base color texture");
+
                 return false;
             }
 
-            modelData.MaterialIDs.push_back(metadata->ID);
+            // Metallic Roughness
+            if (!ResolveTextureID(pbr.metallicRoughnessTexture, textureIDs, EColorSpace::Linear, data.MetallicRoughnessTextureID))
+            {
+                ME_LOG(LogAssetImporter, Info, "LoadMaterials: Failed resolve matroughness texture");
+
+                return false;
+            }
+
+            // Normal
+            if (!ResolveTextureID(material.normalTexture, textureIDs, EColorSpace::Linear, data.NormalTextureID))
+            {
+                ME_LOG(LogAssetImporter, Info, "LoadMaterials: Failed resolve normal texture");
+
+                return false;
+            }
+
+            // Emissive
+            if (!ResolveTextureID(material.emissiveTexture, textureIDs, EColorSpace::SRGB, data.EmissiveTextureID))
+            {
+                ME_LOG(LogAssetImporter, Info, "LoadMaterials: Failed resolve emmisive texture");
+
+                return false;
+            }
+
+            // Occlusion
+            if (!ResolveTextureID(material.occlusionTexture, textureIDs, EColorSpace::Linear, data.OcclusionTextureID))
+            {
+                ME_LOG(LogAssetImporter, Info, "LoadMaterials: Failed resolve base color texture");
+                return false;
+            }
+
+            const std::string importKey = std::format("material:{}", i);
+
+            const UID assetID = ResolveAssetID(context.Registry, context.SourcePath, importKey);
+
+            auto metadata = MaterialImporter::Import(data, context, assetID, importKey);
+
+            if (!metadata.has_value())
+            {
+                ME_LOG(LogAssetImporter, Error, "Failed to import material: {}", i);
+
+                return false;
+            }
+
             context.ImportedAssets.push_back(std::move(metadata.value()));
+
+            modelData.MaterialIDs.push_back(assetID);
+        }
+
+        return true;
+    }
+
+    bool ModelImporter::LoadTextures(const fastgltf::Asset &asset, std::vector<GltfTextureIDs> &textureIDs, AssetImportContext &context)
+    {
+        textureIDs.clear();
+        textureIDs.resize(asset.textures.size());
+
+        const auto usage = CollectTextureUsage(asset);
+
+        for (size_t i = 0; i < asset.textures.size(); ++i)
+        {
+            const auto &texture = asset.textures[i];
+
+            if (!usage[i].Linear && !usage[i].SRGB)
+                continue;
+
+            if (!texture.imageIndex || *texture.imageIndex >= asset.images.size())
+            {
+                ME_LOG(LogAssetImporter, Error, "Invalid image index for texture {}", i);
+
+                return false;
+            }
+
+            const auto &image = asset.images[texture.imageIndex.value()];
+
+            auto data = DecodeImageFromGltf(asset, image, context.SourcePath);
+
+            if (!data.has_value())
+            {
+                ME_LOG(LogAssetImporter, Error, "Failed to decode texture {}", i);
+
+                return false;
+            }
+
+            data->Name = image.name;
+
+            if (texture.samplerIndex.has_value())
+            {
+                const auto samplerIndex = texture.samplerIndex.value();  
+                if (samplerIndex >= asset.samplers.size())
+                {
+                    ME_LOG(LogAssetImporter, Error, "Invalid sampler index for texture {}", i);
+
+                    return false;
+                }
+
+                data->Sampler = ConvertSampler(asset.samplers[samplerIndex]);
+            }
+
+            const auto importVariant = [&](EColorSpace colorSpace, UID &outID) -> bool
+            {
+                data->ColorSpace = colorSpace;
+
+                const std::string importKey = std::format("texture:{}:{}", i, colorSpace == EColorSpace::SRGB ? "srgb" : "linear");
+
+                const UID id = ResolveAssetID(context.Registry, context.SourcePath, importKey);
+
+                auto metadata = TextureImporter::Import(data.value(), context, id, importKey);
+
+                if (!metadata.has_value())
+                    return false;
+
+                context.ImportedAssets.push_back(std::move(metadata.value()));
+
+                outID = id;
+
+                return true;
+            };
+
+            if (usage[i].Linear)
+            {
+                if (!importVariant(EColorSpace::Linear, textureIDs[i].Linear))
+                {
+                    return false;
+                }
+            }
+
+            if (usage[i].SRGB)
+            {
+                if (!importVariant(EColorSpace::SRGB, textureIDs[i].SRGB))
+                {
+                    return false;
+                }
+            }
         }
 
         return true;
     }
     
-//Material
+// Material
     std::optional<AssetMetaData> MaterialImporter::Import(const MaterialData &data, const AssetImportContext &context, UID assetID, std::string importKey)
     {
         if (!assetID)
@@ -899,7 +1321,7 @@ namespace MamontEngine
         }
 
         const std::filesystem::path cookedPath =
-                outputDirectory / ("M_" + sourcePath.stem().string() + "_" + std::to_string(static_cast<uint64_t>(assetID)) + ".mmat");
+                outputDirectory / std::format("M_{}_{}.mmat", sourcePath.stem().string(), data.Name);
 
         if (!AssetArchive::Save(cookedPath, EAssetType::Material, static_cast<uint64_t>(assetID), data))
         {
@@ -919,4 +1341,71 @@ namespace MamontEngine
 
         return metadata;
     }
+
+    // Texture
+    std::optional<AssetMetaData> TextureImporter::Import(const TextureData &data, const AssetImportContext &context, UID assetID, std::string importKey)
+    {
+        if (!assetID || importKey.empty())
+            return std::nullopt;
+
+        if (!ValidateTextureData(data))
+        {
+            ME_LOG(LogAssetImporter, Error, "Invalid texture data");
+            return std::nullopt;
+        }
+
+        std::error_code ec;
+
+        std::filesystem::create_directories(context.OutputDirectory, ec);
+
+        if (ec)
+        {
+            ME_LOG(LogAssetImporter, Error, "Failed to create output directory: {}", ec.message());
+            return std::nullopt;
+        }
+
+        const auto cookedPath = context.OutputDirectory / std::format("T_{}_{}.mtex", context.SourcePath.stem().string(), data.Name);
+
+        std::string error;
+        if (!AssetArchive::Save(cookedPath, EAssetType::Texture, static_cast<uint64_t>(assetID), data, &error))
+        {
+            ME_LOG(LogAssetImporter, Error, "Failed to save texture: {}", error);
+            return std::nullopt;
+        }
+
+        const auto metedata = AssetMetaData{
+            .ID         = assetID,
+            .Type       = EAssetType::Texture,
+            .SourcePath = context.SourcePath,
+            .CookedPath = cookedPath,
+            .SourceHash = context.SourceHash,
+            .Version    = 1,
+            .ImportKey  = std::move(importKey)
+        };
+
+        return metedata;
+    }
+
+
+    UID GltfTextureIDs::Get(EColorSpace colorSpace) const
+    {
+        return colorSpace == EColorSpace::SRGB ? SRGB : Linear;
+    }
+
 } // namespace MamontEngine
+
+template bool MamontEngine::AssetArchive::Load<MamontEngine::ModelData>(const std::filesystem::path &inPath,
+                                                          MamontEngine::EAssetType     inExpectedType,
+                                                                        MamontEngine::ModelData     &outData,
+                                                          std::optional<uint64_t>      inExpectedUID,
+                                                          std::string                 *outError);
+template bool MamontEngine::AssetArchive::Load<MamontEngine::MaterialData>(const std::filesystem::path &inPath,
+                                                             EAssetType                   inExpectedType,
+                                                             MamontEngine::MaterialData  &outData,
+                                                             std::optional<uint64_t>      inExpectedUID,
+                                                             std::string                 *outError);
+template bool MamontEngine::AssetArchive::Load<MamontEngine::TextureData>(const std::filesystem::path &inPath,
+                                                                          MamontEngine::EAssetType     inExpectedType,
+                                                                          MamontEngine::TextureData   &outData,
+                                                                          std::optional<uint64_t>      inExpectedUID,
+                                                                          std::string                 *outError);

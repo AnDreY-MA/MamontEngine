@@ -3,11 +3,47 @@
 #include "Asset/AssetImporter.h"
 #include "Asset/AssetManager.h"
 #include "Core/Log.h"
-#include <Graphics/Resources/Texture.h>
+#include <Graphics/Resources/Textures/Texture.h>
+#include <Graphics/Resources/Textures/TextureManager.h>
+
+
 
 namespace MamontEngine
 {
     DEFINE_LOG_CATEGORY(LogMaterial);
+
+namespace
+{
+    using namespace MamontEngine;
+
+    bool ResolveTexture(UID textureID, uint32_t fallbackIndex, uint32_t &outIndex)
+    {
+        if (!textureID)
+        {
+            outIndex = fallbackIndex;
+            return true;
+        }
+
+        auto texture = AssetManager::Get().LoadAsset<Texture>(textureID);
+
+        if (!texture || !texture->IsLoaded())
+        {
+            ME_LOG(LogMaterial, Error, "Failed to load texture: {}", static_cast<uint64_t>(textureID));
+
+            return false;
+        }
+
+        const uint32_t bindIndex = texture->GetBindID();
+
+        if (bindIndex == std::numeric_limits<uint32_t>::max())
+        {
+            return false;
+        }
+
+        outIndex = bindIndex;
+        return true;
+    }
+} // namespace
 
     Material::Material()
     {
@@ -26,42 +62,58 @@ namespace MamontEngine
     bool Material::Load(std::string_view filePath)
     {
         if (m_Loaded)
+        {
             return true;
+        }
 
         MaterialData data;
         std::string  error;
 
-        const std::filesystem::path path(filePath);
-        
-        if (!AssetArchive::Load(path, EAssetType::Material, data, static_cast<uint64_t>(ID), &error))
+        if (!AssetArchive::Load(std::filesystem::path{filePath}, EAssetType::Material, data, static_cast<uint64_t>(GetID()), &error))
         {
-            ME_LOG(LogMaterial, Error, "Failed to load material '{}': {}", path.string(), error);
-            return false;
-        }
-
-        m_Data = std::move(data);
-
-        if (!BuildData())
-        {
-            ME_LOG(LogMaterial, Error, "Failed to resolve material dependencies: {}", path.string());
-            return false;
-        }
-
-        try
-        {
-            BufferIndex = MaterialAllocator::AllocateMaterial(Constants);
-        }
-        catch (const std::exception &exception)
-        {
-            ME_LOG(LogMaterial, Error, "Failed to allocate material GPU slot: {}", exception.what());
+            ME_LOG(LogMaterial, Error, "Failed to load material '{}': {}", filePath, error);
 
             return false;
         }
 
-        m_FilePath = path;
-        m_Loaded   = true;
+        MaterialConstants constants{
+            .ColorFactors  = data.BaseColorFactor,
+            .MetalicFactor = data.MetallicFactor,
+            .RoughFactor   = data.RoughnessFactor
+        };
 
-        ME_LOG(LogMaterial, Info, "Material loaded successfully: {}", path.string());
+        const auto &textures = TextureManager::GetInstance();
+
+        if (!ResolveTexture(data.BaseColorTextureID, 0, constants.BaseTextureIndex) ||
+
+            !ResolveTexture(data.MetallicRoughnessTextureID, 0, constants.MetalRoughTextureIndex) ||
+
+            !ResolveTexture(data.NormalTextureID, 0, constants.NormaTextureIndex) ||
+
+            !ResolveTexture(data.EmissiveTextureID, 0, constants.EmmisiveTextureIndex) ||
+
+            !ResolveTexture(data.OcclusionTextureID, 0, constants.OcclusionTextureIndex))
+        {
+            ME_LOG(LogMaterial, Error, "Failed resolve textures");
+            return false;
+        }
+
+        const auto bufferIndex = MaterialAllocator::AllocateMaterial(constants);
+
+        if (!bufferIndex)
+        {
+            ME_LOG(LogMaterial, Error, "Failed to allocate material buffer slot");
+            return false;
+        }
+
+        Name      = std::move(data.Name);
+        PassType    = data.PassType;
+        BufferIndex = bufferIndex;
+
+        Constants = constants;
+
+        IsDirty  = true;
+        m_Loaded = true;
 
         return true;
     }

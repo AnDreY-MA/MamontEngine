@@ -15,6 +15,6 @@ foreach (OUTPUTCONFIG ${CMAKE_CONFIGURATION_TYPES})
 endforeach (OUTPUTCONFIG CMAKE_CONFIGURATION_TYPES)
 
 add_compile_definitions(
-    NOMINMAX           # убирает min/max из windows.h
-    WIN32_LEAN_AND_MEAN # и заодно остальную win32-помойку
+    NOMINMAX
+    WIN32_LEAN_AND_MEAN
 )

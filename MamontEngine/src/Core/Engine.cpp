@@ -1,28 +1,27 @@
 #include "Engine.h"
-#include <thread>
 
-#include "Graphics/Vulkan/Swapchain.h"
+#include "Core/Event/EventSystem.h"
+#include "Core/JobSystem.h"
+#include "Core/Log.h"
+#include "Core/TimeStep.h"
 
 #include "ECS/Entity.h"
-
 #include "ECS/Components/TransformComponent.h"
-#include "Graphics/Devices/LogicalDevice.h"
-#include "Graphics/Devices/PhysicalDevice.h"
+
 #include "Utils/Profile.h"
 #include "Utils/Reflection.h"
+
 #include "tracy/public/TracyClient.cpp"
+
 #include "Graphics/Resources/Materials/MaterialAllocator.h"
 #include "Graphics/Resources/Textures/TextureManager.h"
 #include "Graphics/Resources/Models/Model.h"
-#include "Core/JobSystem.h"
-#include "Core/Event/EventSystem.h"
-#include "Core/TimeStep.h"
-#include "Core/Log.h"
+#include "Graphics/Devices/LogicalDevice.h"
+#include "Graphics/Devices/PhysicalDevice.h"
+#include "Graphics/Vulkan/Swapchain.h"
 
 #include "Audio/AudioSystem.h"
-
 #include "Asset/AssetManager.h"
-
 #include "Asset/AssetImporter.h"
 
 namespace MamontEngine

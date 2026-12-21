@@ -1,4 +1,4 @@
-#include "Graphics/Resources/Texture.h"
+#include "Graphics/Resources/Textures/Texture.h"
 #include <fastgltf/types.hpp>
 #include "Core/Engine.h"
 #include "Core/Log.h"
@@ -7,7 +7,7 @@
 #include "Graphics/Vulkan/Allocator.h"
 #include "Graphics/Vulkan/Buffers/Buffer.h"
 #include "Graphics/Vulkan/ImmediateContext.h"
-#include "Textures/TextureManager.h"
+#include "Graphics/Resources/Textures/TextureManager.h"
 #include "Utils/Utilities.h"
 #include "Utils/VkImages.h"
 #include "Utils/VkInitializers.h"
@@ -20,7 +20,42 @@
 #include "vulkan/vulkan_core.h"
 #include "Graphics/Shader/ShaderModule.h"
 
+#include "Asset/AssetImporter.h"
+
 #define M_PI 3.1415926535897932384626433832795
+
+namespace
+{
+    VkSamplerAddressMode ToVkAddressMode(MamontEngine::ETextureWrap wrap)
+    {
+        using namespace MamontEngine;
+        switch (wrap)
+        {
+            case ETextureWrap::Repeat:
+                return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+
+            case ETextureWrap::MirroredRepeat:
+                return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
+
+            case ETextureWrap::ClampToEdge:
+                return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        }
+
+        return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    }
+
+    VkFilter ToVkFilter(MamontEngine::ETextureFilter filter)
+    {
+        return filter == MamontEngine::ETextureFilter::Nearest ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
+    }
+
+    VkFormat ToVkFormat(MamontEngine::EColorSpace colorSpace)
+    {
+        using namespace MamontEngine;
+
+        return colorSpace == EColorSpace::SRGB ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM;
+    }
+}
 
 namespace MamontEngine
 {
@@ -36,9 +71,61 @@ namespace MamontEngine
         Destroy();
     }
 
-    void Texture::Load(const void *inData, const VkExtent3D &inSize, VkFormat inFormat, VkImageUsageFlags inUsage, const bool inIsMipMapped, VkSampler inSampler)
+    bool Texture::Load(std::string_view filePath)
     {
-        const size_t    dataSize     = inSize.depth * inSize.width * inSize.height * 4;
+        if (m_Loaded)
+            return false;
+
+        TextureData data;
+        std::string error;
+
+        const std::filesystem::path path{filePath};
+
+        if (!AssetArchive::Load(path, EAssetType::Texture, data, static_cast<uint64_t>(ID), &error))
+        {
+            ME_LOG(LogTexture, Error, "Failed to load texture: {}", error);
+            return false;
+        }
+
+        if (!ValidateTextureData(data))
+        {
+            ME_LOG(LogTexture, Error, "Invalid cooked texture: {}", filePath.data());
+            return false;
+        }
+
+        const VkSamplerCreateInfo samplerInfo{.sType        = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+                                              .magFilter    = ToVkFilter(data.Sampler.MagFilter),
+                                              .minFilter    = ToVkFilter(data.Sampler.MinFilter),
+                                              .mipmapMode   = VK_SAMPLER_MIPMAP_MODE_LINEAR,
+                                              .addressModeU = ToVkAddressMode(data.Sampler.WrapU),
+                                              .addressModeV = ToVkAddressMode(data.Sampler.WrapV),
+                                              .addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT,
+                                              .minLod       = 0.0f,
+                                              .maxLod       = 0.0f};
+
+        VkSampler sampler{VK_NULL_HANDLE};
+
+        if (vkCreateSampler(LogicalDevice::GetDevice(), &samplerInfo, nullptr, &sampler) != VK_SUCCESS)
+        {
+            ME_LOG(LogTexture, Error, "Failed to create texture sampler");
+
+            return false;
+        }
+
+        Load(data.Pixels.data(),
+             VkExtent3D{.width = data.Width, .height = data.Height, .depth = 1},
+             ToVkFormat(data.ColorSpace),
+             VK_IMAGE_USAGE_SAMPLED_BIT,
+             false,
+             sampler);
+
+        return m_Loaded;
+    }
+
+    void
+    Texture::Load(const void *inData, const VkExtent3D &inSize, VkFormat inFormat, VkImageUsageFlags inUsage, const bool inIsMipMapped, VkSampler inSampler)
+    {
+        const size_t    dataSize     = static_cast<size_t>(inSize.width * inSize.height * inSize.depth * 4);
         AllocatedBuffer uploadbuffer = CreateStagingBuffer(dataSize);
 
         memcpy(uploadbuffer.Info.pMappedData, inData, dataSize);
@@ -163,7 +250,8 @@ namespace MamontEngine
         VkImageViewType viewType = arrayLayers > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D;
         if (inCreateFlags & VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT)
         {
-            viewType = arrayLayers > 1 ? VK_IMAGE_VIEW_TYPE_CUBE_ARRAY : VK_IMAGE_VIEW_TYPE_CUBE;
+            assert(arrayLayers >= 6 && arrayLayers % 6 == 0);
+            viewType = arrayLayers == 6 ? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_CUBE_ARRAY;
         }
 
         const VkImageViewCreateInfo view_info = vkinit::imageviewCreateInfo(inFormat, Image, aspectFlag, img_info.mipLevels, arrayLayers, viewType);
@@ -1209,7 +1297,7 @@ namespace MamontEngine
 
         std::visit(
                 fastgltf::visitor{
-                        [](auto &arg) {},
+                        [&](auto &arg) {},
                         [&](const fastgltf::sources::URI &filePath)
                         {
                             assert(filePath.fileByteOffset == 0);
