@@ -200,7 +200,6 @@ namespace MamontEngine
         if (!AssetArchive::Load(std::filesystem::path{filePath}, EAssetType::Model, data, static_cast<uint64_t>(GetID()), &error))
         {
             ME_LOG(LogModel, Error, "Failed to load model '{}': {}", filePath, error);
-
             return false;
         }
 
@@ -209,8 +208,6 @@ namespace MamontEngine
             ME_LOG(LogModel, Error, "Failed Validate ModelData");
             return false;
         }
-
-        
 
         std::vector<std::shared_ptr<Material>> materials;
         materials.reserve(data.MaterialIDs.size());
@@ -230,8 +227,6 @@ namespace MamontEngine
             materials.emplace_back(std::move(material));
         }
 
-        
-
         Buffer.Create(data.Indices, data.Vertices);
 
         m_Materials = std::move(materials);
@@ -241,8 +236,6 @@ namespace MamontEngine
 
         m_Loaded = true;
         IsDirty  = true;
-
-        ME_LOG(LogModel, Info, "Textures size: {}", TextureManager::GetInstance().GetSize());
 
         return true;
     }

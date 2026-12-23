@@ -140,7 +140,6 @@ target_link_libraries(${PROJECT_NAME} PUBLIC lua)
 
 #sol
 target_include_directories(${PROJECT_NAME} PUBLIC "vendor/sol")
-#target_link_libraries(${PROJECT_NAME} PUBLIC sol2::sol2)
 
 #stb
 add_subdirectory("vendor/stb")
@@ -154,13 +153,6 @@ endif()
 
 add_subdirectory("vendor/ImGuizmo")
 
-#add_library(ImGuizmo STATIC
- #   vendor/ImGuizmo/ImGuizmo.cpp
-  #  vendor/ImGuizmo/ImSequencer.cpp
-   # vendor/ImGuizmo/GraphEditor.cpp
-    #vendor/ImGuizmo/ImCurveEdit.cpp
-    #vendor/ImGuizmo/ImGradient.cpp)
-
 target_include_directories(imguizmo PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/vendor/ImGuizmo
     ${CMAKE_CURRENT_SOURCE_DIR}/vendor/imgui
@@ -173,8 +165,9 @@ target_link_libraries(imguizmo PUBLIC imgui)
 
 target_link_libraries(${PROJECT_NAME} PUBLIC imguizmo::imguizmo)
 
-#add_subdirectory("vendor/imgui-file-browser")
-
+add_subdirectory("vendor/ImGuiFileDialog")
+target_link_libraries(ImGuiFileDialog PUBLIC imgui)
+target_link_libraries(${PROJECT_NAME} PUBLIC ImGuiFileDialog)
 
 FetchContent_Declare(glslang
 	GIT_REPOSITORY https://github.com/KhronosGroup/glslang.git

@@ -31,9 +31,6 @@
 [submodule "MamontEngine/vendor/ImGuizmo"]
 	path = MamontEngine/vendor/ImGuizmo
 	url = https://github.com/CedricGuillemet/ImGuizmo.git
-[submodule "MamontEngine/vendor/nlohmann_json"]
-	path = MamontEngine/vendor/nlohmann_json
-	url = https://github.com/nlohmann/json.git
 [submodule "MamontEngine/vendor/tracy"]
 	path = MamontEngine/vendor/tracy
 	url = https://github.com/wolfpld/tracy.git
@@ -43,3 +40,6 @@
 [submodule "MamontEngine/vendor/meshoptimizer"]
 	path = MamontEngine/vendor/meshoptimizer
 	url = https://github.com/zeux/meshoptimizer.git
+[submodule "MamontEngine/vendor/ImGuiFileDialog"]
+	path = MamontEngine/vendor/ImGuiFileDialog
+	url = https://github.com/aiekick/ImGuiFileDialog.git

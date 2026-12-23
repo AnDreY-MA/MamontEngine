@@ -13,7 +13,7 @@
 #include "Panels/ViewportPanel.h"
 #include "imgui.h"
 #include "Utils/Reflection.h"
-#include <Panels/FileBrowserPanel.h>
+#include <Panels/AssetBrowserPanel.h>
 #include <entt/tools/davey.hpp>
 #include "Core/Log.h"
 #include <glm/gtx/string_cast.hpp>
@@ -116,18 +116,18 @@ namespace MamontEditor
         AddPanel<InspectorPanel>();
         AddPanel<StatisticsPanel>();
         AddPanel<LogPanel>();
-        AddPanel<FileBrowserPanel>();
+        AddPanel<AssetBrowserPanel>();
         AddPanel<ViewportPanel>();
         REGISTERPANEL(SceneHierarchyPanel);
         REGISTERPANEL(InspectorPanel);
         REGISTERPANEL(StatisticsPanel);
         REGISTERPANEL(LogPanel);
-        REGISTERPANEL(FileBrowserPanel);
+        REGISTERPANEL(AssetBrowserPanel);
         REGISTERPANEL(SceneSettingsPanel);
 
         AddIconFont();
 
-        GetPanel<FileBrowserPanel>()->SetCurrentPath(DEFAULT_ASSETS_DIRECTORY);
+        GetPanel<AssetBrowserPanel>()->SetCurrentPath(DEFAULT_ASSETS_DIRECTORY);
     }
 
     void Editor::Deactivate()

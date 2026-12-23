@@ -13,15 +13,6 @@
             },
             {
                 "ID": {
-                    "value0": 15910577709250619766
-                },
-                "Type": 1,
-                "SourcePath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/Helmet.glb",
-                "CookedPath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/Helmet.mmesh",
-                "ImportKey": "model"
-            },
-            {
-                "ID": {
                     "value0": 8730429185802570718
                 },
                 "Type": 4,
@@ -31,12 +22,12 @@
             },
             {
                 "ID": {
-                    "value0": 11665029635646267632
+                    "value0": 15910577709250619766
                 },
-                "Type": 4,
+                "Type": 1,
                 "SourcePath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/Helmet.glb",
-                "CookedPath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/T_Helmet_Image_3-Image_1.mtex",
-                "ImportKey": "texture:2:linear"
+                "CookedPath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/Helmet.mmesh",
+                "ImportKey": "model"
             },
             {
                 "ID": {
@@ -49,12 +40,12 @@
             },
             {
                 "ID": {
-                    "value0": 11191965027117615635
+                    "value0": 11665029635646267632
                 },
-                "Type": 3,
+                "Type": 4,
                 "SourcePath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/Helmet.glb",
-                "CookedPath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/M_Helmet_Material_MR.mmat",
-                "ImportKey": "material:0"
+                "CookedPath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/T_Helmet_Image_3-Image_1.mtex",
+                "ImportKey": "texture:2:linear"
             },
             {
                 "ID": {
@@ -64,6 +55,33 @@
                 "SourcePath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/Helmet.glb",
                 "CookedPath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/T_Helmet_Image_0.mtex",
                 "ImportKey": "texture:3:srgb"
+            },
+            {
+                "ID": {
+                    "value0": 11191965027117615635
+                },
+                "Type": 3,
+                "SourcePath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/Helmet.glb",
+                "CookedPath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/M_Helmet_Material_MR.mmat",
+                "ImportKey": "material:0"
+            },
+            {
+                "ID": {
+                    "value0": 8795797577236370946
+                },
+                "Type": 3,
+                "SourcePath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/cone.glb",
+                "CookedPath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/M_cone_White.mmat",
+                "ImportKey": "material:0"
+            },
+            {
+                "ID": {
+                    "value0": 616241887689912774
+                },
+                "Type": 1,
+                "SourcePath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/cone.glb",
+                "CookedPath": "D:/Repos/MamontEngine/MamontEngine/assets/Models/cone.mmesh",
+                "ImportKey": "model"
             }
         ]
     }

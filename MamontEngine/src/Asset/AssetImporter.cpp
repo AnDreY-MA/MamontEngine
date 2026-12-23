@@ -367,7 +367,10 @@ namespace MamontEngine
         UID SRGB{0};
 
         [[nodiscard]]
-        UID Get(EColorSpace colorSpace) const;
+        UID Get(EColorSpace colorSpace) const
+        {
+            return colorSpace == EColorSpace::SRGB ? SRGB : Linear;
+        }
     };
 
     struct GltfTextureUsage
@@ -1384,12 +1387,6 @@ namespace MamontEngine
         };
 
         return metedata;
-    }
-
-
-    UID GltfTextureIDs::Get(EColorSpace colorSpace) const
-    {
-        return colorSpace == EColorSpace::SRGB ? SRGB : Linear;
     }
 
 } // namespace MamontEngine
