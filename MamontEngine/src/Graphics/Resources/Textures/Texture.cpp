@@ -104,19 +104,13 @@ namespace MamontEngine
                                               .maxLod       = 0.0f};
 
         VkSampler sampler{VK_NULL_HANDLE};
-
-        if (vkCreateSampler(LogicalDevice::GetDevice(), &samplerInfo, nullptr, &sampler) != VK_SUCCESS)
-        {
-            ME_LOG(LogTexture, Error, "Failed to create texture sampler");
-
-            return false;
-        }
+        VK_CHECK(vkCreateSampler(LogicalDevice::GetDevice(), &samplerInfo, nullptr, &sampler));
 
         Load(data.Pixels.data(),
              VkExtent3D{.width = data.Width, .height = data.Height, .depth = 1},
              ToVkFormat(data.ColorSpace),
              VK_IMAGE_USAGE_SAMPLED_BIT,
-             false,
+             true,
              sampler);
 
         return m_Loaded;

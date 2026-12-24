@@ -14,88 +14,109 @@ namespace MamontEngine
 {
     DEFINE_LOG_CATEGORY(LogAssetRegistry);
 
-    bool AssetRegistry::Register(const AssetMetaData& metaData)
+    bool AssetRegistry::Register(const AssetMetaData &metaData)
     {
-        if (!metaData.ID)
+        if (!metaData.ID || metaData.Type == EAssetType::None)
         {
+            ME_LOG(LogAssetRegistry, Error, "Invalid asset metadata");
             return false;
         }
 
-        if (metaData.Type == EAssetType::None)
+        const std::string cookedPath = NormalizePath(metaData.CookedPath);
+
+        const std::string sourcePath = NormalizePath(metaData.SourcePath);
+
+        if (cookedPath.empty())
         {
-            ME_LOG(LogAssetRegistry, Error, "Cannot register asset with none type");
+            ME_LOG(LogAssetRegistry, Error, "Asset has empty cooked path");
             return false;
         }
 
-        const std::string path = NormalizePath(metaData.SourcePath);
+        const bool hasSource    = !sourcePath.empty();
+        const bool hasImportKey = !metaData.ImportKey.empty();
 
-        if (path.empty())
+        if (hasSource != hasImportKey)
         {
-            ME_LOG(LogAssetRegistry, Error, "Cannot registry with empty path");
+            ME_LOG(LogAssetRegistry, Error, "Incomplete asset import metadata");
             return false;
         }
 
         if (m_Assets.contains(metaData.ID))
         {
-            ME_LOG(LogAssetRegistry, Error, "Asset already registered");
+            ME_LOG(LogAssetRegistry, Error, "Asset ID already registered: {}", static_cast<uint64_t>(metaData.ID));
             return false;
         }
 
-        if (metaData.ImportKey.empty())
+        if (m_CookedPathToId.contains(cookedPath))
         {
-            ME_LOG(LogAssetRegistry, Error, "Cannot register asset with empty import key");
+            ME_LOG(LogAssetRegistry, Error, "Cooked path already registered: {}", cookedPath);
             return false;
         }
 
-        const AssetKey key{.SourcePath = path, .ImportKey = metaData.ImportKey};
+        const AssetKey key{.SourcePath = sourcePath, .ImportKey = metaData.ImportKey};
 
-        if (m_AssetKeyToId.contains(key))
+        if (hasSource && m_AssetKeyToId.contains(key))
         {
-            ME_LOG(LogAssetRegistry, Error, "Asset already registered: {}", path);
+            ME_LOG(LogAssetRegistry, Error, "Source asset already registered: {}, {}", sourcePath, metaData.ImportKey);
             return false;
         }
 
-        AssetMetaData normalizedMetadata = metaData;
-        normalizedMetadata.SourcePath    = path;
+        AssetMetaData normalized = metaData;
 
-        const auto [assetIt, assetInserted] = m_Assets.emplace(metaData.ID, std::move(normalizedMetadata));
+        normalized.SourcePath = sourcePath;
+        normalized.CookedPath = cookedPath;
 
-        if (!assetInserted)
-            return false;
-
-        const auto [keyIt, keyInserted] = m_AssetKeyToId.emplace(key, metaData.ID);
-
-        if (!keyInserted)
+        try
         {
-            m_Assets.erase(assetIt);
-            return false;
+            m_Assets.emplace(metaData.ID, std::move(normalized));
+
+            m_CookedPathToId.emplace(cookedPath, metaData.ID);
+
+            if (hasSource)
+            {
+                m_AssetKeyToId.emplace(key, metaData.ID);
+            }
         }
-            
+        catch (...)
+        {
+            m_Assets.erase(metaData.ID);
+            m_CookedPathToId.erase(cookedPath);
+
+            if (hasSource)
+            {
+                m_AssetKeyToId.erase(key);
+            }
+
+            throw;
+        }
+
         return true;
     }
 
-    bool AssetRegistry::Unregister(const UID& id)
+    bool AssetRegistry::Unregister(const UID &id)
     {
-        const auto assetIt = m_Assets.find(id);
+        const auto it = m_Assets.find(id);
 
-        if (assetIt == m_Assets.end())
-            return false;
-
-        const AssetMetaData &metadata = assetIt->second;
-
-        const AssetKey key{.SourcePath = NormalizePath(metadata.SourcePath.string()), .ImportKey = metadata.ImportKey};
-
-        const auto keyIt = m_AssetKeyToId.find(key);
-
-        if (keyIt == m_AssetKeyToId.end() || keyIt->second != id)
+        if (it == m_Assets.end())
         {
-            ME_LOG(LogAssetRegistry, Error, "AssetRegistry index inconsistency for UID {}", static_cast<uint64_t>(id));
-
             return false;
         }
 
-        m_AssetKeyToId.erase(keyIt);
-        m_Assets.erase(assetIt);
+        const auto &metadata = it->second;
+
+        const std::string cookedPath = NormalizePath(metadata.CookedPath);
+        const std::string sourcePath = NormalizePath(metadata.SourcePath);
+
+        const AssetKey key{.SourcePath = sourcePath, .ImportKey = metadata.ImportKey};
+
+        m_CookedPathToId.erase(cookedPath);
+
+        if (!sourcePath.empty() && !metadata.ImportKey.empty())
+        {
+            m_AssetKeyToId.erase(key);
+        }
+
+        m_Assets.erase(it);
 
         return true;
     }
@@ -128,6 +149,23 @@ namespace MamontEngine
         return Find(it->second);
     }
 
+    const AssetMetaData *AssetRegistry::FindByCookedPath(const std::filesystem::path &inPath) const
+    {
+        const std::string path = NormalizePath(inPath);
+        if (path.empty())
+        {
+            return nullptr;
+        }
+
+        const auto it = m_CookedPathToId.find(path);
+        if (it == m_CookedPathToId.end())
+        {
+            return nullptr;
+        }
+
+        return Find(it->second);
+    }
+
     bool AssetRegistry::Save(const std::filesystem::path &path) const
     {
         try
@@ -135,9 +173,11 @@ namespace MamontEngine
             std::ofstream file(path);
 
             if (!file.is_open())
-                return false;
+            {
+                ME_LOG(LogAssetRegistry, Error, "Failed to open AssetRegistry: {}", path.string());
 
-            cereal::JSONOutputArchive archive(file);
+                return false;
+            }
 
             AssetRegistryData data;
             data.Assets.reserve(m_Assets.size());
@@ -147,7 +187,19 @@ namespace MamontEngine
                 data.Assets.push_back(metadata);
             }
 
-            archive(cereal::make_nvp("Registry", data));
+            {
+                cereal::JSONOutputArchive archive(file);
+                archive(cereal::make_nvp("Registry", data));
+            }
+
+            file.close();
+
+            if (file.fail())
+            {
+                ME_LOG(LogAssetRegistry, Error, "Failed to write AssetRegistry: {}", path.string());
+
+                return false;
+            }
 
             return true;
         }
@@ -180,34 +232,23 @@ namespace MamontEngine
                 return false;
             }
 
-            std::unordered_map<UID, AssetMetaData>          loadedAssets;
-            std::unordered_map<AssetKey, UID, AssetKeyHash> loadedIndex;
+            AssetRegistry loadedRegistry;
 
-            loadedAssets.reserve(data.Assets.size());
-            loadedIndex.reserve(data.Assets.size());
+            loadedRegistry.m_Assets.reserve(data.Assets.size());
+            loadedRegistry.m_AssetKeyToId.reserve(data.Assets.size());
+            loadedRegistry.m_CookedPathToId.reserve(data.Assets.size());
 
-            for (auto &metadata : data.Assets)
+            for (const auto &metadata : data.Assets)
             {
-                const std::string normalizedPath = NormalizePath(metadata.SourcePath.string());
-
-                if (normalizedPath.empty() || metadata.Type == EAssetType::None || metadata.ImportKey.empty())
+                if (!loadedRegistry.Register(metadata))
                 {
+                    ME_LOG(LogAssetRegistry, Error, "Failed to restore asset: {}", static_cast<uint64_t>(metadata.ID));
+
                     return false;
                 }
-
-                metadata.SourcePath = normalizedPath;
-
-                const AssetKey key{.SourcePath = normalizedPath, .ImportKey = metadata.ImportKey};
-
-                if (!loadedAssets.emplace(metadata.ID, metadata).second)
-                    return false;
-
-                if (!loadedIndex.emplace(key, metadata.ID).second)
-                    return false;
             }
 
-            m_Assets       = std::move(loadedAssets);
-            m_AssetKeyToId = std::move(loadedIndex);
+            *this = std::move(loadedRegistry);
 
             return true;
         }

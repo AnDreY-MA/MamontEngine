@@ -235,13 +235,7 @@ namespace MamontEngine
         {
             if (meshComponent.Mesh != nullptr)
             {
-                meshComponent.Mesh->CollectDraws(m_DrawContext, m_ActiveCamera->GetFrustum());
-
-                if (meshComponent.Mesh->IsDirty || transform.IsDirty())
-                {
-                    meshComponent.Mesh->UpdateTransform(transform.Matrix());
-                    meshComponent.Mesh->IsDirty = false;
-                }
+                meshComponent.Mesh->CollectDraws(m_DrawContext, m_ActiveCamera->GetFrustum(), transform.Matrix());
             }
         }
 

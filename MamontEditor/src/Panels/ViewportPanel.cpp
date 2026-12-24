@@ -7,6 +7,7 @@
 #include <ImGuizmo.h>
 #include "Editor.h"
 #include <ECS/Components/TransformComponent.h>
+#include <ECS/Components/Hierarchy.h>
 
 namespace MamontEditor
 {
@@ -78,16 +79,23 @@ namespace MamontEditor
 
                 float delta[16];
 
-                auto transformMatrix = transformComponent.Matrix();
+                glm::mat4 worldMatrix = transformComponent.Matrix();
 
-                if (ImGuizmo::Manipulate(glm::value_ptr(camerView), glm::value_ptr(cameraProjection), operation, mode, glm::value_ptr(transformMatrix), delta))
+                if (ImGuizmo::Manipulate(glm::value_ptr(camerView), glm::value_ptr(cameraProjection), operation, mode, glm::value_ptr(worldMatrix), nullptr))
                 {
-                    registry.patch<TransformComponent>(entitySelected,
-                                                       [transformMatrix](TransformComponent &transform)
-                                                       {
-                                                           transform.SetMatrix(transformMatrix);
-                                                           transform.SetDirty(true);
-                                                       });
+                    glm::mat4 localMatrix = worldMatrix;
+
+                    if (const auto *hierarchy = registry.try_get<Hierarchy>(entitySelected); hierarchy && hierarchy->HasParent())
+                    {
+                        const auto *parentTransform = registry.try_get<TransformComponent>(hierarchy->Parent);
+
+                        if (parentTransform)
+                        {
+                            localMatrix = glm::inverse(parentTransform->Matrix()) * worldMatrix;
+                        }
+                    }
+
+                    transformComponent.SetMatrix(localMatrix);
                 }
             }
 
@@ -95,7 +103,6 @@ namespace MamontEditor
 
         ImGui::PopStyleVar(2);
         OnEnd();
-
     }
     
     bool ViewportPanel::IsHovered() const

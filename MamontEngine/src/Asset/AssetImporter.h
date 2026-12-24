@@ -28,8 +28,6 @@ namespace MamontEngine
         AssetImportResult ImportedAssets;
     };
 
-    
-
     bool ValidateModelData(const ModelData &data);
 
     bool ValidateTextureData(const TextureData &data);
@@ -71,6 +69,8 @@ namespace MamontEngine
     class TextureImporter
     {
     public:
+        static bool CanImport(const std::filesystem::path &inPath);
+
         static std::optional<AssetMetaData> Import(const TextureData &data, const AssetImportContext &context, UID assetID, std::string importKey);
     };
 

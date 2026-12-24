@@ -111,33 +111,19 @@ namespace MamontEngine
     FINISH_REFLECT()
 
 
-    static void UpdateTransform(entt::entity entity, entt::registry& registry, TransformComponent& transformComponent)
+    static void UpdateTransform(entt::entity entity, entt::registry &registry, const glm::mat4 &parentWorld)
     {
-        auto hierarchy = registry.try_get<Hierarchy>(entity);
-        if (hierarchy)
-        {
-            if (hierarchy->HasParent())
-            {
-                auto parentTransform = registry.try_get<TransformComponent>(hierarchy->Parent);
-                if (parentTransform)
-                {
-                    transformComponent.SetWorldMatrix(parentTransform->Matrix());
-                }
-                else
-                {
-                    transformComponent.SetWorldMatrix(glm::mat4(1.f));
-                }
-            }
-            else
-            {
-                transformComponent.SetWorldMatrix(glm::mat4(1.f));
-            }
+        auto &transform = registry.get<TransformComponent>(entity);
 
-            for (auto &children = hierarchy->Children; 
-                auto &child : children)
+        transform.SetWorldMatrix(parentWorld);
+
+        const glm::mat4 worldMatrix = transform.Matrix();
+
+        if (const auto *hierarchy = registry.try_get<Hierarchy>(entity))
+        {
+            for (const auto child : hierarchy->Children)
             {
-                auto &transform = registry.get<TransformComponent>(child);
-                UpdateTransform(child, registry, transform);
+                UpdateTransform(child, registry, worldMatrix);
             }
         }
     }
@@ -246,24 +232,13 @@ namespace MamontEngine
             }
         }
 
-        auto transformView = m_Registry.view<TransformComponent>();
-        for (auto &&[entity, transform] : transformView.each())
+        auto transofrmView = m_Registry.view<TransformComponent>();
+        for (const auto entity : transofrmView)
         {
-            if (transform.IsDirty())
+            if (const auto *hierarchy = m_Registry.try_get<Hierarchy>(entity); 
+                !hierarchy || !hierarchy->HasParent())
             {
-                UpdateTransform(entity, m_Registry, transform);
-            }
-
-            if (auto *meshComponent = m_Registry.try_get<MeshComponent>(entity); 
-                meshComponent && meshComponent->Mesh)
-            {
-                if (meshComponent->Mesh->IsDirty || transform.IsDirty())
-                {
-                    meshComponent->Mesh->UpdateTransform(transform.Matrix());
-                    meshComponent->Mesh->IsDirty = false;
-                }
-
-                transform.SetDirty(false);
+                UpdateTransform(entity, m_Registry, glm::mat4(1.0f));
             }
         }
     }
@@ -370,10 +345,10 @@ namespace MamontEngine
     {
         auto transform = m_Registry.try_get<TransformComponent>(entity);
         auto meshComponent = m_Registry.try_get<MeshComponent>(entity);
-        if (meshComponent && meshComponent->Mesh)
+        /*if (meshComponent && meshComponent->Mesh)
         {
             meshComponent->Mesh->UpdateTransform(transform->Matrix());
-        }
+        }*/
     }
 
     void Scene::OnEntityDestroyed(entt::registry &registry, entt::entity entity)

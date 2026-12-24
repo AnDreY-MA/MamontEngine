@@ -20,7 +20,7 @@ namespace MamontEngine
 
     SkyPass::SkyPass()
     {
-        const std::string sourcePath = DEFAULT_ASSETS_DIRECTORY + "Models/cube.glb";
+        const std::string sourcePath = DEFAULT_ASSETS_DIRECTORY + "Models/cube.mmesh";
 
         m_Skybox = AssetManager::Get().LoadAsset<Model>(sourcePath);
         if (!m_Skybox)
@@ -29,7 +29,7 @@ namespace MamontEngine
             return;
         }
 
-        m_Skybox->CollectDraws(m_SkyboxContext, {});
+        m_Skybox->CollectDraws(m_SkyboxContext, {}, glm::mat4(1.f));
 
         const RenderObject   &object        = m_SkyboxContext.OpaqueSurfaces[0];
         const VkDeviceAddress vertexAddress = object.VertexAddress;

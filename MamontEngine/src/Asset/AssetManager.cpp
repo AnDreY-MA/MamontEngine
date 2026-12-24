@@ -100,15 +100,22 @@ namespace MamontEngine
             return false;
         }
 
-        auto &importAssets = importResult.value();
-        for (const auto& metadata : importAssets)
+        const auto &importedAssets = importResult.value();
+
+        if (importedAssets.empty())
+        {
+            ME_LOG(LogAssetManager, Error, "Importer returned no assets: {}", inSourcePath.generic_string());
+            return false;
+        }
+
+        for (const auto &metadata : importedAssets)
         {
             if (!m_Registry.Register(metadata))
             {
                 ME_LOG(LogAssetManager, Warning, "Failed register asset, source path: {}", metadata.SourcePath.generic_string());
+                return false;
             }
         }
-
 
         return true;
     }
@@ -133,13 +140,16 @@ namespace MamontEngine
         }
 
         constexpr std::string_view importKey = AssetTraits<AssetClass>::ImportKey;
-
-        if (const AssetMetaData *metadata = m_Registry.Find(path, importKey); metadata)
+        const AssetMetaData       *metadata  = m_Registry.FindByCookedPath(path);
+        if (!metadata)
         {
-            return LoadAssetFromMetadata<AssetClass>(*metadata);
+            ME_LOG(LogAssetManager, Error, "Asset is not registere: {}", path);
+            return nullptr;
         }
 
-        auto asset = std::make_shared<AssetClass>();
+        return LoadAssetFromMetadata<AssetClass>(*metadata);
+
+        /*auto asset = std::make_shared<AssetClass>();
 
         if (!asset->Load(path))
         {
@@ -163,7 +173,7 @@ namespace MamontEngine
 
         m_Assets.emplace(newMetadata.ID, asset);
 
-        return asset;
+        return asset;*/
     }
 
     template <typename AssetClass>
@@ -266,8 +276,8 @@ namespace MamontEngine
         switch (inType)
         {
             case EAssetType::Model:
-                outExtensions.push_back(".glb");
-                outExtensions.push_back(".gltf");
+                outExtensions.push_back(".mmesh");
+                //outExtensions.push_back(".gltf");
                 break;
             case EAssetType::Audio:
                 outExtensions.push_back(".ogg");

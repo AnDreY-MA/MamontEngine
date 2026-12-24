@@ -34,6 +34,11 @@ namespace
         return outputDirectory / (sourcePath.stem().string() + ".mmesh");
     }
 
+    std::filesystem::path GetMaterialCookedPath(const std::filesystem::path &sourcePath, const std::filesystem::path &outputDirectory, std::string_view name)
+    {
+        return outputDirectory / std::format("M_{}_{}.mmat", sourcePath.stem().string(), name.data());
+    }
+
     std::optional<uint64_t> CalculateFileHash(const std::filesystem::path &inPath)
     {
         std::ifstream file(inPath, std::ios::binary);
@@ -205,10 +210,13 @@ namespace MamontEngine
         const size_t w = static_cast<size_t>(width);
         const size_t h = static_cast<size_t>(height);
 
-        if (w > std::numeric_limits<size_t>::max() / 4 / h)
+        constexpr size_t bytesPerPixel = 4;
+        constexpr size_t maxSize       = std::numeric_limits<size_t>::max();
+
+        if (w > maxSize / bytesPerPixel / h)
             return std::nullopt;
 
-        const size_t dataSize = w * h * 4;
+        const size_t dataSize = w * h * bytesPerPixel;
 
         TextureData data{
             .Width = static_cast<uint32_t>(width), 
@@ -391,7 +399,10 @@ namespace MamontEngine
             const size_t index = textureInfo->textureIndex;
 
             if (index >= usage.size())
+            {
+                ME_LOG(LogAssetImporter, Error, "Invalid material texture index: {}", index);
                 return;
+            }
 
             if (colorSpace == EColorSpace::SRGB)
                 usage[index].SRGB = true;
@@ -602,21 +613,22 @@ namespace MamontEngine
         if (ModelImporter::CanImport(inSourcePath))
             return ModelImporter::Import(inSourcePath, inOutputDirectory);
 
+        ME_LOG(LogAssetImporter, Error, "No importer found for file {}", inSourcePath.string());
+
         return std::nullopt;
     }
 
-        bool ModelImporter::CanImport(const std::filesystem::path &inPath)
-        {
-            const std::string extension = GetLowercaseExtension(inPath);
+    bool ModelImporter::CanImport(const std::filesystem::path &inPath)
+    {
+        const std::string extension = GetLowercaseExtension(inPath);
 
-            return extension == ".gltf" || extension == ".glb";
-        }
+        return extension == ".gltf" || extension == ".glb";
+    }
     std::optional<AssetImportResult> ModelImporter::Import(const std::filesystem::path &inSourcePath, const std::filesystem::path &inOutputDirectory)
     {
         if (!CanImport(inSourcePath))
         {
             ME_LOG(LogAssetImporter, Error, "Unsupported asset format: {}", inSourcePath.string());
-
             return std::nullopt;
         }
 
@@ -625,7 +637,6 @@ namespace MamontEngine
         if (!std::filesystem::is_regular_file(inSourcePath, ec) || ec)
         {
             ME_LOG(LogAssetImporter, Error, "Invalid source file: {}", inSourcePath.string());
-
             return std::nullopt;
         }
 
@@ -636,7 +647,6 @@ namespace MamontEngine
             if (!sourceHash.has_value())
             {
                 ME_LOG(LogAssetImporter, Error, "Failed to calculate source hash: {}", inSourcePath.string());
-
                 return std::nullopt;
             }
 
@@ -647,7 +657,6 @@ namespace MamontEngine
             if (!gltfFile)
             {
                 ME_LOG(LogAssetImporter, Error, "Failed to map glTF file: {}", inSourcePath.string());
-
                 return std::nullopt;
             }
 
@@ -656,43 +665,39 @@ namespace MamontEngine
             if (type != fastgltf::GltfType::glTF && type != fastgltf::GltfType::GLB)
             {
                 ME_LOG(LogAssetImporter, Error, "Invalid glTF file type: {}", inSourcePath.string());
-
                 return std::nullopt;
             }
 
             auto loadResult = type == fastgltf::GltfType::glTF ? parser.loadGltf(gltfFile.get(), inSourcePath.parent_path(), Gltf_Options)
-                                                               : parser.loadGltfBinary(gltfFile.get(), inSourcePath.parent_path(), Gltf_Options);
+                                                                : parser.loadGltfBinary(gltfFile.get(), inSourcePath.parent_path(), Gltf_Options);
 
             if (!loadResult)
             {
                 ME_LOG(LogAssetImporter, Error, "Failed to parse glTF: {}", fastgltf::to_underlying(loadResult.error()));
-
                 return std::nullopt;
             }
 
-            fastgltf::Asset asset = std::move(loadResult.get());
+            const fastgltf::Asset asset = std::move(loadResult.get());
 
-            const auto       &registry = AssetManager::Get().GetRegistry();
+            const auto &registry = AssetManager::Get().GetRegistry();
 
-            AssetImportContext importContext{
-                .SourcePath = inSourcePath, .OutputDirectory = inOutputDirectory, 
-                .Registry = registry, 
-                .SourceHash = sourceHash.value(),
-                .ImportedAssets = {}
-            };
+            AssetImportContext importContext{.SourcePath      = inSourcePath,
+                                                .OutputDirectory = inOutputDirectory,
+                                                .Registry        = registry,
+                                                .SourceHash      = sourceHash.value(),
+                                                .ImportedAssets  = {}};
+
             auto modelData = LoadModelData(asset, importContext);
 
             if (!modelData.has_value())
             {
                 ME_LOG(LogAssetImporter, Error, "Failed to load model data: {}", inSourcePath.string());
-
                 return std::nullopt;
             }
 
             if (!ValidateModelData(modelData.value()))
             {
                 ME_LOG(LogAssetImporter, Error, "Invalid model data: {}", inSourcePath.string());
-
                 return std::nullopt;
             }
 
@@ -700,28 +705,31 @@ namespace MamontEngine
 
             const std::filesystem::path cookedPath = GetCookedPath(inSourcePath, inOutputDirectory);
 
-            const UID      uid    = ResolveAssetID(registry, inSourcePath, "model");
-            const uint64_t rawUID = static_cast<uint64_t>(uid);
-            std::string error;
-
-            if (!AssetArchive::Save(cookedPath, EAssetType::Model, rawUID, *modelData, &error))
+            if (std::filesystem::exists(cookedPath))
             {
-                ME_LOG(LogAssetImporter, Error, "Failed to save cooked model: {}", error);
-
+                ME_LOG(LogAssetImporter, Error, "Cooked asset already exists: {}", cookedPath.string());
                 return std::nullopt;
             }
 
-            const AssetMetaData metadata {
-                .ID         = uid,
-                .Type       = EAssetType::Model,
-                .SourcePath = inSourcePath.lexically_normal(),
-                .CookedPath = cookedPath.lexically_normal(),
-                .SourceHash = sourceHash.value(),
-                .Version    = 1,
-                .ImportKey  = "model"
-            };
+            const UID uid = ResolveAssetID(registry, inSourcePath, "model");
 
-            importContext.ImportedAssets.emplace_back(std::move(metadata));
+            std::string error;
+
+            if (!AssetArchive::Save(cookedPath, EAssetType::Model, static_cast<uint64_t>(uid), modelData.value(), &error))
+            {
+                ME_LOG(LogAssetImporter, Error, "Failed to save cooked model: {}", error);
+                return std::nullopt;
+            }
+
+            const AssetMetaData metadata{.ID         = uid,
+                                            .Type       = EAssetType::Model,
+                                            .SourcePath = inSourcePath.lexically_normal(),
+                                            .CookedPath = cookedPath.lexically_normal(),
+                                            .SourceHash = sourceHash.value(),
+                                            .Version    = 1,
+                                            .ImportKey  = "model"};
+
+            importContext.ImportedAssets.emplace_back(metadata);
 
             ME_LOG(LogAssetImporter, Info, "Model imported successfully: {}", inSourcePath.string());
 
@@ -730,7 +738,6 @@ namespace MamontEngine
         catch (const std::exception &e)
         {
             ME_LOG(LogAssetImporter, Error, "Model import failed: {}", e.what());
-
             return std::nullopt;
         }
     }
@@ -1123,22 +1130,13 @@ namespace MamontEngine
         modelData.MaterialIDs.clear();
         modelData.MaterialIDs.reserve(inAsset.materials.size());
 
-        ME_LOG(LogAssetImporter, Info, "LoadMaterials: Texture size: {}", textureIDs.size());
-
-        for (const auto& id : textureIDs)
-        {
-            ME_LOG(LogAssetImporter, Info, "LoadMaterials: Texture linear: {}", static_cast<uint64_t>(id.Linear));
-            ME_LOG(LogAssetImporter, Info, "LoadMaterials: Texture srgb: {}", static_cast<uint64_t>(id.SRGB));
-        }
-
         for (size_t i = 0; i < inAsset.materials.size(); ++i)
         {
             const auto &material = inAsset.materials[i];
             const auto &pbr      = material.pbrData;
 
-            MaterialData data{
-                .Name = material.name
-            };
+            MaterialData data{};
+            data.Name = material.name.empty() == false ? material.name : std::format("{}", i); 
 
             data.BaseColorFactor = glm::vec4{pbr.baseColorFactor[0], pbr.baseColorFactor[1], pbr.baseColorFactor[2], pbr.baseColorFactor[3]};
 
@@ -1151,7 +1149,6 @@ namespace MamontEngine
             if (!ResolveTextureID(pbr.baseColorTexture, textureIDs, EColorSpace::SRGB, data.BaseColorTextureID))
             {
                 ME_LOG(LogAssetImporter, Info, "LoadMaterials: Failed resolve base color texture");
-
                 return false;
             }
 
@@ -1175,7 +1172,6 @@ namespace MamontEngine
             if (!ResolveTextureID(material.emissiveTexture, textureIDs, EColorSpace::SRGB, data.EmissiveTextureID))
             {
                 ME_LOG(LogAssetImporter, Info, "LoadMaterials: Failed resolve emmisive texture");
-
                 return false;
             }
 
@@ -1195,7 +1191,6 @@ namespace MamontEngine
             if (!metadata.has_value())
             {
                 ME_LOG(LogAssetImporter, Error, "Failed to import material: {}", i);
-
                 return false;
             }
 
@@ -1239,7 +1234,18 @@ namespace MamontEngine
                 return false;
             }
 
-            data->Name = image.name;
+            if (!texture.name.empty())
+            {
+                data->Name = texture.name;
+            }
+            else if (!image.name.empty())
+            {
+                data->Name = image.name;
+            }
+            else
+            {
+                data->Name = std::format("{}", i);
+            }
 
             if (texture.samplerIndex.has_value())
             {
@@ -1247,7 +1253,6 @@ namespace MamontEngine
                 if (samplerIndex >= asset.samplers.size())
                 {
                     ME_LOG(LogAssetImporter, Error, "Invalid sampler index for texture {}", i);
-
                     return false;
                 }
 
@@ -1311,7 +1316,6 @@ namespace MamontEngine
         if (!std::filesystem::is_regular_file(sourcePath, ec) || ec)
         {
             ME_LOG(LogAssetImporter, Error, "Material source file does not exist: {}", sourcePath.string());
-
             return std::nullopt;
         }
 
@@ -1323,8 +1327,14 @@ namespace MamontEngine
             return std::nullopt;
         }
 
-        const std::filesystem::path cookedPath =
-                outputDirectory / std::format("M_{}_{}.mmat", sourcePath.stem().string(), data.Name);
+        const std::filesystem::path cookedPath = GetMaterialCookedPath(outputDirectory, sourcePath, data.Name);
+                //outputDirectory / std::format("M_{}_{}.mmat", sourcePath.stem().string(), data.Name);
+
+        if (std::filesystem::exists(cookedPath, ec) || ec)
+        {
+            ME_LOG(LogAssetImporter, Error, "Material cooked file already exists or cannot be checked: {}", cookedPath.string());
+            return std::nullopt;
+        }
 
         if (!AssetArchive::Save(cookedPath, EAssetType::Material, static_cast<uint64_t>(assetID), data))
         {
@@ -1345,7 +1355,14 @@ namespace MamontEngine
         return metadata;
     }
 
-    // Texture
+    bool TextureImporter::CanImport(const std::filesystem::path &inPath)
+    {
+        const std::string extension = GetLowercaseExtension(inPath);
+
+        return extension == ".png" || extension == ".jpeg" || ".ktx";
+    }
+
+// Texture
     std::optional<AssetMetaData> TextureImporter::Import(const TextureData &data, const AssetImportContext &context, UID assetID, std::string importKey)
     {
         if (!assetID || importKey.empty())
@@ -1369,6 +1386,12 @@ namespace MamontEngine
 
         const auto cookedPath = context.OutputDirectory / std::format("T_{}_{}.mtex", context.SourcePath.stem().string(), data.Name);
 
+        if (std::filesystem::exists(cookedPath, ec) || ec)
+        {
+            ME_LOG(LogAssetImporter, Error, "Cooked texture already exists or cannot be checked: {}", cookedPath.generic_string());
+            return std::nullopt;
+        }
+
         std::string error;
         if (!AssetArchive::Save(cookedPath, EAssetType::Texture, static_cast<uint64_t>(assetID), data, &error))
         {
@@ -1376,17 +1399,17 @@ namespace MamontEngine
             return std::nullopt;
         }
 
-        const auto metedata = AssetMetaData{
+        const auto metadata = AssetMetaData{
             .ID         = assetID,
             .Type       = EAssetType::Texture,
-            .SourcePath = context.SourcePath,
-            .CookedPath = cookedPath,
+            .SourcePath = context.SourcePath.lexically_normal(),
+            .CookedPath = cookedPath.lexically_normal(),
             .SourceHash = context.SourceHash,
             .Version    = 1,
             .ImportKey  = std::move(importKey)
         };
 
-        return metedata;
+        return metadata;
     }
 
 } // namespace MamontEngine

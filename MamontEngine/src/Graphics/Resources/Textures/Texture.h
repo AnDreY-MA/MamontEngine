@@ -41,7 +41,7 @@ namespace MamontEngine
     {
         uint32_t Width{0};
         uint32_t Height{0};
-        uint32_t Chanels{4};
+        uint32_t Channels{4};
 
         SamplerData Sampler;
 
@@ -137,6 +137,6 @@ namespace cereal
     template<class Archive>
     void serialize(Archive& ar, MamontEngine::TextureData& data)
     {
-        ar(data.Width, data.Height, data.Chanels, data.ColorSpace, data.Pixels, data.Name, data.Sampler);
+        ar(data.Width, data.Height, data.Channels, data.ColorSpace, data.Pixels, data.Name, data.Sampler);
     }
 }

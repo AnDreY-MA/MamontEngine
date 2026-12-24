@@ -8,7 +8,7 @@ namespace MamontEngine
 {
     struct AssetMetaData
     {
-        UID        ID;
+        UID        ID{0};
         EAssetType Type{EAssetType::None};
 
         std::filesystem::path SourcePath;
@@ -18,51 +18,12 @@ namespace MamontEngine
         uint32_t Version{1};
 
         std::string ImportKey;
-
-    private:
-        friend class cereal::access;
-        template <typename Archive>
-        void save(Archive &archive) const
-        {
-            const std::string source = SourcePath.generic_string();
-            const std::string cooked = CookedPath.generic_string();
-            archive(cereal::make_nvp("ID", ID),
-                    cereal::make_nvp("Type", Type),
-                    cereal::make_nvp("SourcePath", source),
-                    cereal::make_nvp("CookedPath", cooked),
-                    cereal::make_nvp("ImportKey", ImportKey)
-            );
-        }
-        template <typename Archive>
-        void load(Archive &archive)
-        {
-            std::string source;
-            std::string cooked;
-            archive(cereal::make_nvp("ID", ID),
-                    cereal::make_nvp("Type", Type),
-                    cereal::make_nvp("SourcePath", source),
-                    cereal::make_nvp("CookedPath", cooked),
-                    cereal::make_nvp("ImportKey", ImportKey)
-            );
-
-            SourcePath = std::filesystem::path{source};
-            CookedPath = std::filesystem::path{cooked};
-        }
     };
 
     struct AssetRegistryData
     {
         uint32_t                   Version{1};
         std::vector<AssetMetaData> Assets;
-
-    private:
-        friend class cereal::access;
-
-        template <typename Archive>
-        void serialize(Archive &archive)
-        {
-            archive(cereal::make_nvp("Version", Version), cereal::make_nvp("Assets", Assets));
-        }
     };
 
     struct AssetKey
@@ -83,4 +44,39 @@ namespace MamontEngine
             return pathHash ^ (importHash << 1);
         }
     };
+}
+
+namespace cereal
+{
+    template <typename Archive>
+    void serialize(Archive &archive, MamontEngine::AssetRegistryData& data)
+    {
+        archive(cereal::make_nvp("Version", data.Version), cereal::make_nvp("Assets", data.Assets));
+    }
+
+    template <typename Archive>
+    void save(Archive &archive, const MamontEngine::AssetMetaData &data)
+    {
+        const std::string source = data.SourcePath.string();
+        const std::string cooked = data.CookedPath.string();
+        archive(cereal::make_nvp("ID", data.ID),
+                cereal::make_nvp("Type", data.Type),
+                cereal::make_nvp("SourcePath", source),
+                cereal::make_nvp("CookedPath", cooked),
+                cereal::make_nvp("ImportKey", data.ImportKey));
+    }
+    template <typename Archive>
+    void load(Archive &archive, MamontEngine::AssetMetaData &data)
+    {
+        std::string source;
+        std::string cooked;
+        archive(cereal::make_nvp("ID", data.ID),
+                cereal::make_nvp("Type", data.Type),
+                cereal::make_nvp("SourcePath", source),
+                cereal::make_nvp("CookedPath", cooked),
+                cereal::make_nvp("ImportKey", data.ImportKey));
+
+        data.SourcePath = std::filesystem::path{source};
+        data.CookedPath = std::filesystem::path{cooked};
+    }
 }

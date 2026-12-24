@@ -27,9 +27,7 @@ namespace MamontEngine
 
         virtual bool Load(std::string_view filePath) override;
 
-        void CollectDraws(DrawContext &inContext, const FrustumPlane &inFrustumPlane);
-
-        void UpdateTransform(const glm::mat4 &inTransform);
+        void CollectDraws(DrawContext &inContext, const FrustumPlane &inFrustumPlane, const glm::mat4 &worldMatrix);
 
         const size_t GetSizeMaterials() const
         {
@@ -61,12 +59,6 @@ namespace MamontEngine
 
         bool IsDirty{false};
         void Clear();
-
-    private:
-        void LoadMaterials(const fastgltf::Asset &inFileAsset);
-        void LoadImages(const fastgltf::Asset &inFileAsset);
-        void LoadNodes(const fastgltf::Asset &inFileAsset);
-        void LoadMesh(const fastgltf::Asset &inFileAsset);
 
     private:
         std::vector<Node>                      m_Nodes;

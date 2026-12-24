@@ -19,6 +19,8 @@
 #include "Graphics/Devices/LogicalDevice.h"
 #include "Graphics/Devices/PhysicalDevice.h"
 #include "Graphics/Vulkan/Swapchain.h"
+#include "Utils/Serialization.h"
+
 
 #include "Audio/AudioSystem.h"
 #include "Asset/AssetManager.h"
@@ -100,6 +102,8 @@ namespace MamontEngine
     void MEngine::Run()
     {
         PROFILE_SETTHREADNAME("Main Thread");
+
+        
 
         while (!m_Window->IsRequestQuit())
         {

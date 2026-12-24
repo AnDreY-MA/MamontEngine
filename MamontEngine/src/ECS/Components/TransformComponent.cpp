@@ -25,7 +25,6 @@ namespace MamontEngine
     {
         m_Transform.SetMatrix(inMatrix);
         SetDirty(true);
-        
     }
 
     glm::mat4 TransformComponent::GetLocalMatrix() const
