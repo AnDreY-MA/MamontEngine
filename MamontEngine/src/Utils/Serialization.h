@@ -7,6 +7,7 @@
 #include "Core/UID.h"
 #include <filesystem>
 #include "Asset/AssetManager.h"
+#include "Asset/AssetHandle.h"
 #include <ECS/Components/MeshComponent.h>
 
 namespace cereal
@@ -87,20 +88,24 @@ namespace cereal
     template <typename Archive>
     void save(Archive &archive, const MamontEngine::MeshComponent &component)
     {
-        const MamontEngine::UID
-        assetID = component.Mesh ? static_cast<uint64_t>(component.Mesh->GetID()) : 0;
-        archive(cereal::make_nvp("AssetID", assetID));
+        archive(cereal::make_nvp("Mesh", component.Mesh));
     }
+
     template <typename Archive>
     void load(Archive &archive, MamontEngine::MeshComponent &component)
     {
-        MamontEngine::UID assetID{};
-        archive(cereal::make_nvp("AssetID", assetID));
+        using namespace MamontEngine;
 
-        component.Mesh = MamontEngine::AssetManager::Get().LoadAsset<MamontEngine::Model>(MamontEngine::UID{assetID});
+        archive(cereal::make_nvp("Mesh", component.Mesh));
+
+        if (!component.Mesh.GetID())
+            return;
+
+        component.Mesh.Set(AssetManager::Get().LoadAsset<Model>(component.Mesh.GetID()));
+
         if (!component.Mesh)
         {
-            fmt::println("MeshComponent: mesh is not valid");
+            fmt::println("MeshComponent: failed to load asset {}", static_cast<uint64_t>(component.Mesh.GetID()));
         }
     }
 }

@@ -23,9 +23,12 @@ namespace MamontEngine
 
         bool ImportAsset(const std::filesystem::path &inSourcePath);
 
+        bool DeleteAsset(const UID &id);
+
         std::shared_ptr<Asset> GetAsset(const UID &id);
 
         template <typename AssetClass>
+            requires std::derived_from<AssetClass, Asset>
         std::shared_ptr<AssetClass> GetAsset(const UID &id);
 
         bool UnloadAsset(const UID &id);
@@ -38,8 +41,11 @@ namespace MamontEngine
         static std::vector<std::string> GetExtensionsFromType(EAssetType inType);
 
     private:
-    template <typename AssetClass>
+        template <typename AssetClass>
+            requires std::derived_from<AssetClass, Asset>
         std::shared_ptr<AssetClass> LoadAssetFromMetadata(const AssetMetaData &metadata);
+
+        bool RegisterSourceAsset(const std::filesystem::path &path, EAssetType type, std::string_view importKey);
 
     private:
         AssetRegistry m_Registry;

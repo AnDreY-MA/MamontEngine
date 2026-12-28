@@ -10,6 +10,8 @@
 #include <ECS/Components/AudioComponent.h>
 #include "Core/InputSystem.h"
 
+#include "Asset/AssetManager.h"
+
 #define REGISTER_COMPONENT_ECS(luaState, component) \
     {                                                \
         using namespace entt;                                                           \
@@ -106,9 +108,8 @@ namespace
         nameComponent_type["name"]                     = &TagComponent::Tag;
         REGISTER_COMPONENT_ECS(state, TagComponent);
 
-        sol::usertype<ScriptComponent> scriptComponent_type =
-                state.new_usertype<ScriptComponent>("ScriptComponent", sol::constructors<sol::types<std::string_view>>());
-        scriptComponent_type.set_function("GetOwner", &ScriptComponent::GetOwner);
+        sol::usertype<ScriptComponent> scriptComponent_type = state.new_usertype<ScriptComponent>("ScriptComponent");
+        //scriptComponent_type.set_function("GetOwner", &ScriptComponent::GetOwner);
         REGISTER_COMPONENT_ECS(state, ScriptComponent);
 
         sol::usertype<TransformComponent> transformComponent_type = state.new_usertype<TransformComponent>("TransformComponent");
@@ -268,12 +269,12 @@ namespace
 
         state.new_enum<KeyMouse, false>("MouseButton", mouseItmes);
     }
-
-    
 }
 
 namespace MamontEngine
 {
+    DEFINE_LOG_CATEGORY(LogScriptSystem);
+
     ScriptSystem::ScriptSystem()
     {
         m_State = new sol::state();
@@ -288,5 +289,159 @@ namespace MamontEngine
     ScriptSystem::~ScriptSystem()
     {
         delete m_State;
+    }
+
+    void ScriptSystem::OnSceneStart(Scene &scene)
+    {
+        auto [it, inserted] = m_Scenes.try_emplace(&scene);
+
+        if (!inserted)
+            return;
+
+        auto &runtime = it->second;
+
+        const auto view = scene.GetRegistry().view<ScriptComponent>();
+
+        for (const auto entity : view)
+        {
+            runtime.PendingAdditions.insert(entity);
+        }
+
+        ProcessPendingOperations(scene, runtime);
+    }
+
+    void ScriptSystem::OnSceneUpdate(Scene &scene, float deltaTime)
+    {
+        const auto it = m_Scenes.find(&scene);
+
+        if (it == m_Scenes.end())
+            return;
+
+        auto &runtime = it->second;
+
+        ProcessPendingOperations(scene, runtime);
+
+        ME_LOG(LogScriptSystem, Info, "OnSceneUpdate: instances: {}", runtime.Instances.size());
+
+        for (auto &[entity, instance] : runtime.Instances)
+        {
+            if (runtime.PendingRemovals.contains(entity))
+                continue;
+
+            instance.Update(deltaTime);
+
+        }
+
+        ProcessPendingOperations(scene, runtime);
+    }
+
+    void ScriptSystem::OnSceneStop(Scene &scene)
+    {
+        auto node = m_Scenes.extract(&scene);
+
+        if (node.empty())
+            return;
+
+        auto &runtime = node.mapped();
+
+        for (auto &[entity, instance] : runtime.Instances)
+        {
+            instance.EndPlay();
+        }
+    }
+    void ScriptSystem::OnScriptAdded(Scene &scene, entt::entity entity)
+    {
+        const auto it = m_Scenes.find(&scene);
+
+        if (it == m_Scenes.end())
+            return;
+
+        it->second.PendingAdditions.insert(entity);
+    }
+    
+    void ScriptSystem::OnScriptRemoved(Scene &scene, entt::entity entity)
+    {
+        const auto it = m_Scenes.find(&scene);
+
+        if (it == m_Scenes.end())
+            return;
+
+        auto &runtime = it->second;
+
+        runtime.PendingAdditions.erase(entity);
+        runtime.PendingRemovals.insert(entity);
+    }
+
+    void ScriptSystem::CreateInstance(Scene &scene, SceneRuntime &runtime, entt::entity entity)
+    {
+        if (runtime.Instances.contains(entity))
+            return;
+
+        auto &registry = scene.GetRegistry();
+
+        if (!registry.valid(entity))
+            return;
+
+        const auto *component = registry.try_get<ScriptComponent>(entity);
+
+        if (!component)
+            return;
+
+        const auto id = component->ScriptAsset.GetID();
+
+        if (!id)
+            return;
+
+        auto script = AssetManager::Get().LoadAsset<Script>(id);
+
+        if (!script)
+            return;
+
+        auto [it, inserted] = runtime.Instances.try_emplace(entity);
+
+        if (!inserted)
+            return;
+
+        auto &instance = it->second;
+
+        if (!instance.Initialize(*m_State, *script, Entity{entity, &scene}))
+        {
+            runtime.Instances.erase(it);
+            return;
+        }
+
+        instance.BeginPlay();
+
+    }
+
+    void ScriptSystem::DestroyInstance(SceneRuntime &runtime, entt::entity entity)
+    {
+        const auto it = runtime.Instances.find(entity);
+
+        if (it == runtime.Instances.end())
+            return;
+
+        it->second.EndPlay();
+
+        runtime.Instances.erase(it);
+    }
+
+    void ScriptSystem::ProcessPendingOperations(Scene &scene, SceneRuntime &runtime)
+    {
+        auto removals  = std::exchange(runtime.PendingRemovals, {});
+        auto additions = std::exchange(runtime.PendingAdditions, {});
+
+        for (const auto entity : removals)
+        {
+            DestroyInstance(runtime, entity);
+        }
+
+        for (const auto entity : additions)
+        {
+            if (runtime.PendingRemovals.contains(entity))
+                continue;
+
+            CreateInstance(scene, runtime, entity);
+        }
     }
 }

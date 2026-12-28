@@ -4,79 +4,128 @@
 #include "Core/Engine.h"
 #include "EditorUtils/EditorUtils.h"
 #include "Asset/AssetManager.h"
+#include "Asset/AssetHandle.h"
 #include "Core/Log.h"
 #include <algorithm>
 #include <filesystem>
 #include <string>
 #include <vector>
+#include <entt/meta/factory.hpp>
+#include <entt/meta/meta.hpp>
+#include "Scripting/Script.h"
 
 namespace MamontEditor
 {
-    const std::string RootDirectories = PROJECT_ROOT_DIR;
-    const std::string AssetsPath      = RootDirectories + "/MamontEngine/assets";
-
-    void InspectModelAsset(std::shared_ptr<MamontEngine::Model> &model)
+    static bool AssetPicker(MamontEngine::UID &assetID, MamontEngine::EAssetType type)
     {
         using namespace MamontEngine;
 
-        const std::string currentName = model ? model->GetPath().stem().string() : "None";
+        const auto &registry = AssetManager::Get().GetRegistry();
+        const auto *metadata = registry.Find(assetID);
 
-        if (ImGui::BeginCombo("##ModelAsset", currentName.c_str()))
+        const std::string currentName = metadata ? metadata->GetRuntimePath().stem().string() : "None";
+
+        if (!ImGui::BeginCombo("##Asset", currentName.c_str()))
+            return false;
+
+        bool changed = false;
+
+        if (ImGui::Selectable("None", !assetID) && assetID)
         {
-            const auto extensions = AssetManager::GetExtensionsFromType(EAssetType::Model);
+            assetID = UID{0};
+            changed = true;
+        }
 
-            const auto files = MamontEditor::ScanFolder(AssetsPath, extensions, true);
+        for (const auto *entry : registry.GetAssetsByType(type))
+        {
+            const bool isSelected = assetID == entry->ID;
 
-            for (const auto &file : files)
+            const auto displayName = entry->GetRuntimePath().stem().string();
+            const auto id    = static_cast<uint64_t>(entry->ID);
+
+            ImGui::PushID(id);
+
+            if (ImGui::Selectable(displayName.c_str(), isSelected) && !isSelected)
             {
-                const std::filesystem::path filePath{file};
-
-                const std::string displayName = filePath.lexically_relative(AssetsPath).generic_string();
-
-                const bool isSelected = model && model->GetPath() == filePath;
-
-                if (ImGui::Selectable(displayName.c_str(), isSelected))
-                {
-                    auto loadedModel = AssetManager::Get().LoadAsset<Model>(file);
-
-                    if (loadedModel)
-                    {
-                        model = std::move(loadedModel);
-                    }
-                }
-
-                if (isSelected)
-                {
-                    ImGui::SetItemDefaultFocus();
-                }
+                assetID = entry->ID;
+                changed = true;
             }
 
-            ImGui::EndCombo();
+            if (isSelected)
+                ImGui::SetItemDefaultFocus();
+
+            ImGui::PopID();
         }
+
+        ImGui::EndCombo();
+
+        return changed;
     }
 
-    void InspectProperty(entt::meta_any& property, entt::meta_data& propertyMeta, const entt::id_type propertyID)
+    template <typename T>
+        requires std::derived_from<T, MamontEngine::Asset>
+    static bool InspectAsset(MamontEngine::AssetHandle<T> &asset, MamontEngine::EAssetType type)
     {
         using namespace MamontEngine;
 
-        const auto propertyType = propertyMeta.type();
+        UID assetID = asset.GetID();
 
-        const std::string label = propertyMeta.name() ? std::string{propertyMeta.name()} : std::string{propertyMeta.type().info().name()};
+        if (!AssetPicker(assetID, type))
+            return false;
 
-        entt::meta_func &&propertyInspectFunction = propertyType.func(f_Inspect);
-
-        ImGui::PushID((label + "prop").c_str());
-
-        ImGui::Indent(10);
-
-        if (auto* model = property.try_cast<std::shared_ptr<Model>>())
+        if (!assetID)
         {
-            InspectModelAsset(*model);
+            asset.Reset();
+            return true;
+        }
+
+        asset.SetID(assetID);
+        asset.Set(AssetManager::Get().LoadAsset<T>(assetID));
+
+        return true;
+    }
+
+    template <typename T>
+        requires std::derived_from<T, MamontEngine::Asset>
+    static void RegisterAssetInspector()
+    {
+        entt::meta_factory<MamontEngine::AssetHandle<T>>().func<&InspectAsset<T>>(f_Inspect);
+    }
+
+    void InitPropertyInspector()
+    {
+        using namespace MamontEngine;
+        RegisterAssetInspector<Model>();
+        RegisterAssetInspector<Script>();
+       // RegisterAssetInspector<Material>();
+        //RegisterAssetInspector<Texture>();
+    }
+
+    void InspectProperty(entt::meta_any &property, entt::meta_data &propertyMeta, const entt::id_type propertyID)
+    {
+        using namespace MamontEngine;
+
+        ImGui::PushID(static_cast<int>(propertyID));
+        ImGui::Indent(10.f);
+
+        if (const auto *assetType = static_cast<const EAssetType *>(propertyMeta.custom()); assetType)
+        {
+            if (const auto inspectFunction = propertyMeta.type().func(f_Inspect); 
+                inspectFunction)
+            {
+                inspectFunction.invoke(property, *assetType);
+            }
         }
         else
         {
+            const std::string label = propertyMeta.name() ? std::string{propertyMeta.name()} : std::string{propertyMeta.type().info().name()};
+
             InspectType(label, property, propertyMeta);
         }
+
+        ImGui::Unindent(10.f);
+        ImGui::PopID();
+    }
 
 
        /* if (propertyType.is_pointer_like())
@@ -155,13 +204,11 @@ namespace MamontEditor
                     }
                 }
             }
-        }*/
+        }
 
-        ImGui::Unindent(10);
-        ImGui::Separator();
-
+        ImGui::Unindent(10.f);
         ImGui::PopID();
-    }
+    }*/
 
     void InspectType(const std::string& name, entt::meta_any& value, entt::meta_data& meta)
     {
@@ -175,7 +222,7 @@ namespace MamontEditor
                 for (auto [id, metaData] : ref.type().data())
                 {
                     auto        instance = metaData.get(ref);
-                    std::string metaName = std::string(metaData.name());
+                    const std::string metaName = std::string(metaData.name());
                     InspectType(metaName, instance, metaData);
                     metaData.set(ref, instance);
                 }
@@ -241,7 +288,7 @@ namespace MamontEditor
             propertyMetaData.set(data, instance);
         }
 
-        ImGui::Unindent(10);
+        ImGui::Unindent(10.f);
         ImGui::PopID();
     }
 }

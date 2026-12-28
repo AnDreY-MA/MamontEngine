@@ -721,15 +721,17 @@ namespace MamontEngine
                 return std::nullopt;
             }
 
-            const AssetMetaData metadata{.ID         = uid,
-                                            .Type       = EAssetType::Model,
-                                            .SourcePath = inSourcePath.lexically_normal(),
-                                            .CookedPath = cookedPath.lexically_normal(),
-                                            .SourceHash = sourceHash.value(),
-                                            .Version    = 1,
-                                            .ImportKey  = "model"};
+            AssetMetaData metadata{.ID           = uid,
+                                   .Type         = EAssetType::Model,
+                                   .SourcePath   = inSourcePath.lexically_normal(),
+                                   .CookedPath   = cookedPath.lexically_normal(),
+                                   .SourceHash   = sourceHash.value(),
+                                   .Version      = 1,
+                                   .ImportKey    = "model",
+                                   .Dependencies = modelData->MaterialIDs};
+            NormalizeDependecies(metadata.Dependencies);
 
-            importContext.ImportedAssets.emplace_back(metadata);
+            importContext.ImportedAssets.emplace_back(std::move(metadata));
 
             ME_LOG(LogAssetImporter, Info, "Model imported successfully: {}", inSourcePath.string());
 
@@ -1327,8 +1329,7 @@ namespace MamontEngine
             return std::nullopt;
         }
 
-        const std::filesystem::path cookedPath = GetMaterialCookedPath(outputDirectory, sourcePath, data.Name);
-                //outputDirectory / std::format("M_{}_{}.mmat", sourcePath.stem().string(), data.Name);
+        const std::filesystem::path cookedPath = outputDirectory / std::format("M_{}_{}.mmat", sourcePath.stem().string(), data.Name);
 
         if (std::filesystem::exists(cookedPath, ec) || ec)
         {
@@ -1342,13 +1343,20 @@ namespace MamontEngine
             return std::nullopt;
         }
 
-        const AssetMetaData metadata{.ID         = assetID,
+        const std::vector<UID> textureIDs{
+            data.BaseColorTextureID, data.MetallicRoughnessTextureID, data.NormalTextureID, data.EmissiveTextureID, data.OcclusionTextureID
+        };
+
+        AssetMetaData metadata{.ID         = assetID,
                                .Type       = EAssetType::Material,
                                .SourcePath = sourcePath,
                                .CookedPath = cookedPath,
                                .SourceHash = context.SourceHash,
                                .Version    = 1,
-                               .ImportKey  = std::move(importKey)};
+                               .ImportKey  = std::move(importKey),
+                               .Dependencies = textureIDs
+        };
+        NormalizeDependecies(metadata.Dependencies);
 
         ME_LOG(LogAssetImporter, Info, "Material imported successfully: {}", cookedPath.string());
 

@@ -233,7 +233,7 @@ namespace MamontEngine
         auto meshes = sceneRegistry.view<MeshComponent, TransformComponent>();
         for (auto &&[entity, meshComponent, transform] : meshes.each())
         {
-            if (meshComponent.Mesh != nullptr)
+            if (meshComponent.Mesh)
             {
                 meshComponent.Mesh->CollectDraws(m_DrawContext, m_ActiveCamera->GetFrustum(), transform.Matrix());
             }

@@ -11,6 +11,8 @@
 #include <Graphics/Resources/Textures/TextureManager.h>
 #include <Graphics/Resources/Materials/Material.h>
 
+#include "Scripting/Script.h"
+
 
 namespace
 {
@@ -52,6 +54,12 @@ namespace MamontEngine
     {
         static constexpr std::string_view ImportKey = "material";
     };
+    
+    template <>
+    struct AssetTraits<Script>
+    {
+        static constexpr std::string_view ImportKey = "script";
+    };
 
     void AssetManager::Init(const std::filesystem::path &inPath)
     {
@@ -91,9 +99,15 @@ namespace MamontEngine
 
     bool AssetManager::ImportAsset(const std::filesystem::path &inSourcePath)
     {
+        if (inSourcePath.extension() == ".lua")
+        {
+            return RegisterSourceAsset(inSourcePath, EAssetType::Script, AssetTraits<Script>::ImportKey);
+        }
+
         const auto outDirectory{inSourcePath.parent_path()};
 
         auto importResult = AssetImporter::Import(inSourcePath, outDirectory);
+        
         if (!importResult.has_value())
         {
             ME_LOG(LogAssetManager, Error, "Import asset failed: {}", inSourcePath.generic_string());
@@ -120,6 +134,58 @@ namespace MamontEngine
         return true;
     }
 
+    bool AssetManager::DeleteAsset(const UID &id)
+    {
+        const AssetMetaData *metadata = m_Registry.Find(id);
+
+        if (!metadata)
+        {
+            ME_LOG(LogAssetManager, Warning, "Cannot delete asset: asset not found: {}", static_cast<uint64_t>(id));
+            return false;
+        }
+
+        if (m_Registry.HasDependents(id))
+        {
+            ME_LOG(LogAssetManager, Warning, "Cannot delete asset {}: it has dependents", static_cast<uint64_t>(id));
+            return false;
+        }
+
+        if (m_Assets.contains(id))
+        {
+            ME_LOG(LogAssetManager, Warning, "Cannot delete loaded asset: {}", static_cast<uint64_t>(id));
+            return false;
+        }
+
+        const std::filesystem::path cookedPath = metadata->CookedPath;
+
+        if (!m_Registry.Unregister(id))
+        {
+            ME_LOG(LogAssetManager, Error, "Failed to unregister asset: {}", static_cast<uint64_t>(id));
+            return false;
+        }
+
+        if (!cookedPath.empty())
+        {
+            std::error_code ec;
+            const bool removed = std::filesystem::remove(cookedPath, ec);
+
+            if (ec)
+            {
+                ME_LOG(LogAssetManager, Error, "Failed to delete cooked asset {}: {}", cookedPath.generic_string(), ec.message());
+                return false;
+            }
+
+            if (!removed)
+            {
+                ME_LOG(LogAssetManager, Warning, "Cooked asset file does not exist: {}", cookedPath.generic_string());
+            }
+        }
+
+        ME_LOG(LogAssetManager, Info, "Asset deleted successfully: {}", static_cast<uint64_t>(id));
+
+        return true;
+    }
+
     std::shared_ptr<Asset> AssetManager::GetAsset(const UID &id)
     {
         const auto it = m_Assets.find(id);
@@ -131,49 +197,31 @@ namespace MamontEngine
         requires std::derived_from<AssetClass, Asset>
     std::shared_ptr<AssetClass> AssetManager::LoadAsset(std::string_view inPath)
     {
-        const std::string      path{NormalizePath(inPath)};
+        const std::string path{NormalizePath(inPath)};
 
-        if (!std::filesystem::exists(path))
+        std::error_code ec;
+
+        if (!std::filesystem::is_regular_file(path, ec) || ec)
         {
             ME_LOG(LogAssetManager, Error, "Asset file does not exist: {}", path);
             return nullptr;
         }
 
         constexpr std::string_view importKey = AssetTraits<AssetClass>::ImportKey;
-        const AssetMetaData       *metadata  = m_Registry.FindByCookedPath(path);
+        const AssetMetaData *metadata = m_Registry.FindByCookedPath(path);
+
         if (!metadata)
         {
-            ME_LOG(LogAssetManager, Error, "Asset is not registere: {}", path);
+            metadata = m_Registry.Find(path, std::string{importKey});
+        }
+
+        if (!metadata)
+        {
+            ME_LOG(LogAssetManager, Error, "Asset is not registered: {}", path);
             return nullptr;
         }
 
         return LoadAssetFromMetadata<AssetClass>(*metadata);
-
-        /*auto asset = std::make_shared<AssetClass>();
-
-        if (!asset->Load(path))
-        {
-            ME_LOG(LogAssetManager, Error, "Failed to load asset: {}", path);
-            return nullptr;
-        }
-
-        const AssetMetaData newMetadata{
-            .ID = asset->GetID(), 
-            .Type = asset->GetType(), 
-            .SourcePath = path, 
-            .CookedPath = {},
-            .ImportKey = std::string(importKey)
-        };
-
-        if (!m_Registry.Register(newMetadata))
-        {
-            ME_LOG(LogAssetManager, Error, "Failed to register asset: {}", path);
-            return nullptr;
-        }
-
-        m_Assets.emplace(newMetadata.ID, asset);
-
-        return asset;*/
     }
 
     template <typename AssetClass>
@@ -192,6 +240,7 @@ namespace MamontEngine
     }
 
     template <typename AssetClass>
+        requires std::derived_from<AssetClass, Asset>
     std::shared_ptr<AssetClass> AssetManager::GetAsset(const UID &id)
     {
         static_assert(std::is_base_of_v<Asset, AssetClass>, "AssetClass must derive from Asset");
@@ -204,10 +253,9 @@ namespace MamontEngine
     }
 
     template <typename AssetClass>
+        requires std::derived_from<AssetClass, Asset>
     std::shared_ptr<AssetClass> AssetManager::LoadAssetFromMetadata(const AssetMetaData &metadata)
     {
-        static_assert(std::is_base_of_v<Asset, AssetClass>, "AssetClass must derive from Asset");
-
         if (const auto it = m_Assets.find(metadata.ID); it != m_Assets.end())
         {
             auto cached = std::dynamic_pointer_cast<AssetClass>(it->second);
@@ -225,26 +273,25 @@ namespace MamontEngine
         if (asset->GetType() != metadata.Type)
         {
             ME_LOG(LogAssetManager, Error, "Asset type mismatch for UID {}", static_cast<uint64_t>(metadata.ID));
-
             return nullptr;
         }
 
+        const auto &runtimePath = metadata.GetRuntimePath();
+
         std::error_code ec;
 
-        if (!std::filesystem::is_regular_file(metadata.CookedPath, ec) || ec)
+        if (!std::filesystem::is_regular_file(runtimePath, ec) || ec)
         {
             ME_LOG(LogAssetManager, Error, "Cooked asset file does not exist: {}", metadata.CookedPath.string());
-
             return nullptr;
         }
 
         asset->ID         = metadata.ID;
-        asset->m_FilePath = metadata.CookedPath;
+        asset->m_FilePath = runtimePath;
 
-        if (!asset->Load(metadata.CookedPath.string()))
+        if (!asset->Load(runtimePath.string()))
         {
             ME_LOG(LogAssetManager, Error, "Failed to load cooked asset: {}", metadata.CookedPath.string());
-
             return nullptr;
         }
 
@@ -265,7 +312,14 @@ namespace MamontEngine
         if (it == m_Assets.end())
             return false;
 
+        if (it->second.use_count() > 1)
+        {
+            ME_LOG(LogAssetManager, Warning, "Cannot unload asset {}: assset is still in use", it->second->GetName());
+            return false;
+        }
+
         m_Assets.erase(it);
+        ME_LOG(LogAssetManager, Info, "Unload asset succes");
         return true;
     }
 
@@ -292,6 +346,28 @@ namespace MamontEngine
         return outExtensions;
     }
 
+    bool AssetManager::RegisterSourceAsset(const std::filesystem::path &path, EAssetType type, std::string_view importKey)
+    {
+        if (!std::filesystem::is_regular_file(path))
+            return false;
+        if (type != EAssetType::Script)
+            return false;
+
+        if (const auto* existing = m_Registry.Find(path, importKey))
+        {
+            return existing->Type == type;
+        }
+
+        const AssetMetaData metadata{
+                .ID         = UID{},
+                .Type       = type,
+                .SourcePath = path.lexically_normal(),
+                .ImportKey  = importKey.data(),
+        };
+
+        return m_Registry.Register(metadata);
+    }
+
 } // namespace MamontEngine
 
 template std::shared_ptr<MamontEngine::Model> MamontEngine::AssetManager::LoadAsset<MamontEngine::Model>(std::string_view);
@@ -300,3 +376,5 @@ template std::shared_ptr<MamontEngine::Material> MamontEngine::AssetManager::Loa
 template std::shared_ptr<MamontEngine::Material> MamontEngine::AssetManager::LoadAsset<MamontEngine::Material>(const UID &id);
 template std::shared_ptr<MamontEngine::Texture> MamontEngine::AssetManager::LoadAsset<MamontEngine::Texture>(std::string_view);
 template std::shared_ptr<MamontEngine::Texture> MamontEngine::AssetManager::LoadAsset<MamontEngine::Texture>(const UID &id);
+template std::shared_ptr<MamontEngine::Script>   MamontEngine::AssetManager::LoadAsset<MamontEngine::Script>(std::string_view);
+template std::shared_ptr<MamontEngine::Script>   MamontEngine::AssetManager::LoadAsset<MamontEngine::Script>(const UID &id);

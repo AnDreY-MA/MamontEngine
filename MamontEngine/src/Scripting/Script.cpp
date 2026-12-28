@@ -8,50 +8,40 @@
 namespace MamontEngine
 {
     DEFINE_LOG_CATEGORY(LogScript);
-    using hs = entt::hashed_string;
+/*    using hs = entt::hashed_string;
 
     IMPLEMENT_REFLECT_OBJECT(Script)
     {
         meta.base<Asset>();
-        meta.data<&Script::m_Table, entt::as_ref_t>(hs{"Table"}, "LuaTabel");
+        //meta.data<&Script::m_Table, entt::as_ref_t>(hs{"Table"}, "LuaTabel");
     }
-    FINISH_REFLECT()
-
-    Script::Script()
-    {
-        m_Type = EAssetType::Script;
-    }
-
-    Script::~Script()
-    {
-    }
+    FINISH_REFLECT()*/
 
     bool Script::Load(std::string_view filePath)
     {
-        auto &luaState = MEngine::Get().GetScriptSystem()->GetState();
+        const std::filesystem::path path{std::string{filePath}};
 
-        const auto loadResult = luaState.safe_script_file(filePath.data(), &sol::script_pass_on_error);
-        if (!loadResult.valid())
+        std::ifstream file(path, std::ios::binary);
+
+        if (!file.is_open())
         {
-            sol::error error = loadResult;
-            Log::Error("Failed load script: {}. \nError: {}", filePath.data(), error.what());
+            ME_LOG(LogScript, Error, "Failed to open script: {}", path.generic_string());
 
             return false;
         }
 
-        if (loadResult.return_count() == 1 && loadResult[0].is<sol::table>())
+        std::string source{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
+
+        if (file.bad())
         {
-            m_Table = std::make_shared<sol::table>(loadResult[0].as<sol::table>());
-            ME_LOG(LogScript, Info, "Success creating table");
-        }
-        else
-        {
-            ME_LOG(LogScript, Warning, "Missing expression");
+            ME_LOG(LogScript, Error, "Failed to read script: {}", path.generic_string());
+
             return false;
         }
 
-        m_Loaded          = true;
-        m_FilePath        = filePath.data();
+        m_Source   = std::move(source);
+        m_FilePath = path;
+        m_Loaded   = true;
 
         return true;
     }

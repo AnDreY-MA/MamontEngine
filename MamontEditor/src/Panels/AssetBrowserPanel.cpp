@@ -280,6 +280,12 @@ namespace MamontEditor
 
     }
 
+    void AssetBrowserPanel::DeleteFile(const Path &path)
+    {
+        fs::remove(path);
+        Refresh();
+    }
+
     void AssetBrowserPanel::DrawBreadcrumb()
     {
         std::error_code ec;
@@ -425,6 +431,11 @@ namespace MamontEditor
         {
             ImGui::TextDisabled("%s", entry.FullName.c_str());
             ImGui::Separator();
+            if (ImGui::MenuItem("Delete"))
+            {
+                DeleteFile(entry.Path);
+            }
+
             if (ImGui::MenuItem(entry.IsDirectory ? "Open" : "Activate"))
             {
                 if (entry.IsDirectory)

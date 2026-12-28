@@ -56,6 +56,8 @@ namespace MamontEditor
         void DrawBreadcrumb();
         void DrawToolbar();
 
+        void DeleteFile(const Path &path);
+
         bool PassesFilter(const Entry &entry) const;
 
         Path m_RootDirectory;

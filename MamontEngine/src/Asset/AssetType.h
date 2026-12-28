@@ -12,4 +12,17 @@ namespace MamontEngine
         Script,
         Shader
     };
+
+    
+    [[nodiscard]] constexpr bool RequiresCooking(EAssetType type) noexcept
+    {
+        switch (type)
+        {
+            case EAssetType::Script:
+                return false;
+
+            default:
+                return true;
+        }
+    }
 }

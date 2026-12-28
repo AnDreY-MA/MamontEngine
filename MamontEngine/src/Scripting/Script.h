@@ -20,19 +20,31 @@ namespace MamontEngine
 {
 	class Script : public Asset
 	{
-        REFLECT();
+        //REFLECT();
     public:
-        explicit Script();
-        ~Script();
+        Script()
+        {
+            m_Type = EAssetType::Script;
+        }
+
+        ~Script() = default;
 
 		virtual bool Load(std::string_view filePath) override;
 
-        sol::table &GetEnvironment()
+         [[nodiscard]]
+        const std::string &GetSource() const noexcept
         {
-            return *m_Table;
+            return m_Source;
         }
 
     private:
-        std::shared_ptr<sol::table> m_Table;
+        friend class cereal::access;
+        std::string m_Source;
+
+        template<typename Archive>
+        friend void serialize(Archive& ar)
+        {
+            ar(m_Source);
+        }
 	};
 }

@@ -39,6 +39,7 @@
 #include "Audio/AudioSystem.h"
 #include "Audio/Sound.h"
 
+#include "Scripting/ScriptSystem.h"
 #include "Scripting/Script.h"
 
 #include "Utils/Reflection.h"
@@ -86,6 +87,12 @@ FINISH_REFLECT()
             .get<AudioListenerComponent>(serializer) \
             .get<BoxCollisionComponent>(serializer)
 
+namespace MamontEditor
+{
+    template <typename T>
+        requires std::derived_from<T, MamontEngine::Asset>
+    static bool InspectAsset(std::shared_ptr<T> &asset, MamontEngine::EAssetType type);
+}
 
 namespace MamontEngine
 {
@@ -93,12 +100,6 @@ namespace MamontEngine
     {
         meta.base<Component>();
         meta.data<&AudioListenerComponent::IsEnabled, entt::as_ref_t>("Enable");
-    }
-    FINISH_REFLECT()
-
-    IMPLEMENT_REFLECT_COMPONENT(MeshComponent, "Mesh Component")
-    {
-        meta.data<&MeshComponent::Mesh, entt::as_ref_t>("Model"_hs).data<EAssetType::Model>("AssetType"_hs);
     }
     FINISH_REFLECT()
 
@@ -131,15 +132,15 @@ namespace MamontEngine
     Scene::Scene()
     {
         using hs = entt::hashed_string;
-        entt::meta_factory<Model>{}.type(hs{"Model"}, "Model").base<Asset>();
+        entt::meta_factory<Model>{}.type(hs{"Model"}, "Model").base<Asset>()/*.func<&MamontEditor::InspectAsset<MamontEngine::Model>>(f_Inspect)*/;
         entt::meta_factory<Sound>{}.type(hs{"Sound"}, "Sound").base<Asset>();
+        entt::meta_factory<Script>{}.type(hs{"Script"}, "Script").base<Asset>();
         entt::meta_factory<Transform>{}.type(hs{"Transform"}, "Transform");
 
         m_Registry.on_destroy<Hierarchy>().connect<&Scene::OnEntityDestroyed>(*this);
 
-        m_Registry.on_update<TransformComponent>().connect<&Scene::OnTransformUpdated>(*this);
-
         m_Registry.on_construct<ScriptComponent>().connect<&Scene::OnScriptCompAdded>(*this);
+        m_Registry.on_destroy<ScriptComponent>().connect<&Scene::OnScriptCompRemoved>(*this);
     }
 
     Scene::~Scene()
@@ -225,11 +226,7 @@ namespace MamontEngine
                 transform.SetRotation(glm::eulerAngles(rigidbody.Rigidbody->GetRotation()));
             }
 
-            const auto& scriptComponentView = m_Registry.view<ScriptComponent>();
-            for (const auto& [entity, script] : scriptComponentView.each())
-            {
-                script.Update(deltaTime);
-            }
+            MEngine::Get().GetScriptSystem()->OnSceneUpdate(*this, deltaTime);
         }
 
         auto transofrmView = m_Registry.view<TransformComponent>();
@@ -266,12 +263,8 @@ namespace MamontEngine
 
         }
 
-        const auto scriptView = m_Registry.view<ScriptComponent>();
-        for (auto&& [entity, scriptComponent] : scriptView.each())
-        {
-            scriptComponent.Reload();
-            scriptComponent.BeginPlay();
-        }
+
+        MEngine::Get().GetScriptSystem()->OnSceneStart(*this);
 
         m_IsPaused = false;
         MEngine::Get().GetPhysicsSytem()->SetPause(false);
@@ -281,14 +274,10 @@ namespace MamontEngine
     {
         m_IsPaused = true;
 
-        MEngine::Get().GetPhysicsSytem()->SetPause(true);
+        MEngine::Get().GetPhysicsSytem()->SetPause(true);     
+        MEngine::Get().GetScriptSystem()->OnSceneStop(*this);
         MEngine::Get().GetAudioSystem().StopAll();
-        
-        for (const auto& scriptView = m_Registry.view<ScriptComponent>();
-            const auto& [entity, scriptComponent] : scriptView.each())
-        {
-            scriptComponent.EndPlay();
-        }
+    
     }
 
     void Scene::DestroyEntity(Entity inEntity)
@@ -341,16 +330,6 @@ namespace MamontEngine
         return {};
     }
 
-    void Scene::OnTransformUpdated(entt::registry &registry, entt::entity entity)
-    {
-        auto transform = m_Registry.try_get<TransformComponent>(entity);
-        auto meshComponent = m_Registry.try_get<MeshComponent>(entity);
-        /*if (meshComponent && meshComponent->Mesh)
-        {
-            meshComponent->Mesh->UpdateTransform(transform->Matrix());
-        }*/
-    }
-
     void Scene::OnEntityDestroyed(entt::registry &registry, entt::entity entity)
     {
         auto *hierarchy = registry.try_get<Hierarchy>(entity);
@@ -374,14 +353,12 @@ namespace MamontEngine
 
     void Scene::OnScriptCompAdded(entt::registry& registry, entt::entity entity)
     {
-        auto& scriptComponent = registry.get<ScriptComponent>(entity);
-        scriptComponent.SetOwner({entity, this});
+        MEngine::Get().GetScriptSystem()->OnScriptAdded(*this, entity);
     }
 
-    template<>
-    void Scene::RemoveComponent<MeshComponent>(Entity inEntity)
+    void Scene::OnScriptCompRemoved(entt::registry &registry, entt::entity entity)
     {
-        m_Registry.remove<MeshComponent>(inEntity);
+        MEngine::Get().GetScriptSystem()->OnScriptRemoved(*this, entity);
     }
 
 } // namespace MamontEngine

@@ -32,7 +32,7 @@ namespace MamontEditor
     InspectorPanel::InspectorPanel() : 
         EditorPanel("Inspector")
     {
-
+        InitPropertyInspector();
     }
     
     InspectorPanel::~InspectorPanel()

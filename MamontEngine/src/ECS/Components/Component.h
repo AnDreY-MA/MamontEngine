@@ -11,7 +11,5 @@ namespace MamontEngine
     public:
         Component() = default;
         virtual ~Component() = default;
-
-        
 	};
 }

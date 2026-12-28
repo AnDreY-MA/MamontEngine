@@ -36,8 +36,6 @@ namespace MamontEngine
         {
             m_Registry.remove<T>(inEntity);
         }
-        template <>
-        void RemoveComponent<MeshComponent>(Entity inEntity);
 
         void DestroyEntity(Entity inEntity);
 
@@ -73,9 +71,9 @@ namespace MamontEngine
         bool Load(std::string_view inFile);
 
         void OnEntityDestroyed(entt::registry &registry, entt::entity entity);
-        void OnTransformUpdated(entt::registry &registry, entt::entity entity);
 
         void OnScriptCompAdded(entt::registry &registry, entt::entity entity);
+        void OnScriptCompRemoved(entt::registry &registry, entt::entity entity);
 
 
     private:

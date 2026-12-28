@@ -22,18 +22,25 @@ namespace MamontEngine
             return false;
         }
 
+        const std::string sourcePath = NormalizePath(metaData.SourcePath);
         const std::string cookedPath = NormalizePath(metaData.CookedPath);
 
-        const std::string sourcePath = NormalizePath(metaData.SourcePath);
+        const bool hasSource       = !sourcePath.empty();
+        const bool hasCooked       = !cookedPath.empty();
+        const bool hasImportKey    = !metaData.ImportKey.empty();
+        const bool requiresCooking = RequiresCooking(metaData.Type);
 
-        if (cookedPath.empty())
+        if (requiresCooking && !hasCooked)
         {
-            ME_LOG(LogAssetRegistry, Error, "Asset has empty cooked path");
+            ME_LOG(LogAssetRegistry, Error, "Asset requires a cooked file");
             return false;
         }
 
-        const bool hasSource    = !sourcePath.empty();
-        const bool hasImportKey = !metaData.ImportKey.empty();
+        if (!requiresCooking && (hasCooked || !hasSource))
+        {
+            ME_LOG(LogAssetRegistry, Error, "Invalid source asset paths");
+            return false;
+        }
 
         if (hasSource != hasImportKey)
         {
@@ -44,10 +51,11 @@ namespace MamontEngine
         if (m_Assets.contains(metaData.ID))
         {
             ME_LOG(LogAssetRegistry, Error, "Asset ID already registered: {}", static_cast<uint64_t>(metaData.ID));
+
             return false;
         }
 
-        if (m_CookedPathToId.contains(cookedPath))
+        if (hasCooked && m_CookedPathToId.contains(cookedPath))
         {
             ME_LOG(LogAssetRegistry, Error, "Cooked path already registered: {}", cookedPath);
             return false;
@@ -70,7 +78,10 @@ namespace MamontEngine
         {
             m_Assets.emplace(metaData.ID, std::move(normalized));
 
-            m_CookedPathToId.emplace(cookedPath, metaData.ID);
+            if (hasCooked)
+            {
+                m_CookedPathToId.emplace(cookedPath, metaData.ID);
+            }
 
             if (hasSource)
             {
@@ -80,7 +91,11 @@ namespace MamontEngine
         catch (...)
         {
             m_Assets.erase(metaData.ID);
-            m_CookedPathToId.erase(cookedPath);
+
+            if (hasCooked)
+            {
+                m_CookedPathToId.erase(cookedPath);
+            }
 
             if (hasSource)
             {
@@ -98,18 +113,26 @@ namespace MamontEngine
         const auto it = m_Assets.find(id);
 
         if (it == m_Assets.end())
+            return false;
+
+        if (HasDependents(id))
         {
+            ME_LOG(LogAssetRegistry, Warning, "Cannot unregister asset {}: it has dependents", static_cast<uint64_t>(id));
+
             return false;
         }
 
         const auto &metadata = it->second;
 
-        const std::string cookedPath = NormalizePath(metadata.CookedPath);
         const std::string sourcePath = NormalizePath(metadata.SourcePath);
+        const std::string cookedPath = NormalizePath(metadata.CookedPath);
 
         const AssetKey key{.SourcePath = sourcePath, .ImportKey = metadata.ImportKey};
 
-        m_CookedPathToId.erase(cookedPath);
+        if (!cookedPath.empty())
+        {
+            m_CookedPathToId.erase(cookedPath);
+        }
 
         if (!sourcePath.empty() && !metadata.ImportKey.empty())
         {
@@ -166,16 +189,106 @@ namespace MamontEngine
         return Find(it->second);
     }
 
+    std::span<const UID> AssetRegistry::GetDependencies(const UID &id) const
+    {
+        const auto it = m_Assets.find(id);
+        if (it == m_Assets.end())
+            return {};
+
+        return it->second.Dependencies;
+    }
+
+    std::span<const UID> AssetRegistry::GetDependents(const UID &id) const
+    {
+        std::vector<UID> result;
+
+        if (!Contains(id))
+            return result;
+
+        for (const auto &[assetID, metadata] : m_Assets)
+        {
+            if (std::ranges::find(metadata.Dependencies, id) != metadata.Dependencies.end())
+                result.emplace_back(assetID);
+        }
+
+        return result;
+    }
+
+    std::span<const UID> AssetRegistry::GetTransitiveDependencies(const UID &id) const
+    {
+        std::vector<UID> result;
+
+        if (!Contains(id))
+            return result;
+
+        std::unordered_set<UID> visited;
+
+        const auto visit = [&](const auto &self, const UID &currentID) -> void
+        {
+            const auto dependencies = GetDependencies(currentID);
+
+            if (dependencies.empty())
+                return;
+
+            for (const UID &dependencyID : dependencies)
+            {
+                if (!visited.emplace(dependencyID).second)
+                    continue;
+
+                result.emplace_back(dependencyID);
+                self(self, dependencyID);
+            }
+        };
+
+        visit(visit, id);
+
+        return result;
+    }
+
+    bool AssetRegistry::HasDependents(const UID &id) const
+    {
+        if (!Contains(id))
+            return false;
+
+        for (const auto &[assetID, metadata] : m_Assets)
+        {
+            if (std::ranges::find(metadata.Dependencies, id) != metadata.Dependencies.end())
+                return true;
+        }
+
+        return false;
+    }
+
+    std::vector<const AssetMetaData *> AssetRegistry::GetAssetsByType(EAssetType type) const
+    {
+        std::vector<const AssetMetaData *> result;
+
+        for (const auto& [id, metadata] : m_Assets)
+        {
+            if (metadata.Type == type)
+            {
+                result.push_back(&metadata);
+            }
+        }
+
+        return result;
+    }
+
     bool AssetRegistry::Save(const std::filesystem::path &path) const
     {
         try
         {
+            if (!ValidateDependencies())
+            {
+                ME_LOG(LogAssetRegistry, Error, "Cannot save AssetRegistry with invalid dependencies");
+                return false;
+            }
+
             std::ofstream file(path);
 
             if (!file.is_open())
             {
                 ME_LOG(LogAssetRegistry, Error, "Failed to open AssetRegistry: {}", path.string());
-
                 return false;
             }
 
@@ -197,7 +310,6 @@ namespace MamontEngine
             if (file.fail())
             {
                 ME_LOG(LogAssetRegistry, Error, "Failed to write AssetRegistry: {}", path.string());
-
                 return false;
             }
 
@@ -206,7 +318,6 @@ namespace MamontEngine
         catch (const std::exception &e)
         {
             ME_LOG(LogAssetRegistry, Error, "Failed to serialize AssetRegistry: {}", e.what());
-
             return false;
         }
     }
@@ -228,7 +339,6 @@ namespace MamontEngine
             if (data.Version != 1)
             {
                 ME_LOG(LogAssetRegistry, Error, "Unsupported AssetRegistry version: {}", data.Version);
-
                 return false;
             }
 
@@ -247,6 +357,11 @@ namespace MamontEngine
                     return false;
                 }
             }
+            if (!loadedRegistry.ValidateDependencies())
+            {
+                ME_LOG(LogAssetRegistry, Error, "AssetRegistry contains invalid dependencies: {}", path.string());
+                return false;
+            }
 
             *this = std::move(loadedRegistry);
 
@@ -258,5 +373,109 @@ namespace MamontEngine
 
             return false;
         }
+    }
+
+    bool AssetRegistry::ValidateDependencies() const
+    {
+        enum class EVisitState : uint8_t
+        {
+            Unvisited,
+            Visiting,
+            Visited
+        };
+
+        std::unordered_map<UID, EVisitState> states;
+        states.reserve(m_Assets.size());
+
+        const auto isValidDependencyType = [](EAssetType source, EAssetType dependency)
+        {
+            switch (source)
+            {
+                case EAssetType::Model:
+                    return dependency == EAssetType::Material;
+
+                case EAssetType::Material:
+                    return dependency == EAssetType::Texture;
+
+                case EAssetType::Texture:
+                    return false;
+
+                default:
+                    return false;
+            }
+        };
+
+        for (const auto &[id, metadata] : m_Assets)
+        {
+            states.emplace(id, EVisitState::Unvisited);
+
+            for (const UID &dependencyID : metadata.Dependencies)
+            {
+                if (!dependencyID)
+                {
+                    ME_LOG(LogAssetRegistry, Error, "Asset {} contains invalid dependency UID", static_cast<uint64_t>(id));
+                    return false;
+                }
+
+                const auto dependencyIt = m_Assets.find(dependencyID);
+
+                if (dependencyIt == m_Assets.end())
+                {
+                    ME_LOG(LogAssetRegistry,
+                           Error,
+                           "Asset {} references missing dependency {}",
+                           static_cast<uint64_t>(id),
+                           static_cast<uint64_t>(dependencyID));
+                    return false;
+                }
+
+                if (!isValidDependencyType(metadata.Type, dependencyIt->second.Type))
+                {
+                    ME_LOG(LogAssetRegistry,
+                           Error,
+                           "Invalid dependency type: asset {} (type {}) references asset {} (type {})",
+                           static_cast<uint64_t>(id),
+                           static_cast<uint32_t>(metadata.Type),
+                           static_cast<uint64_t>(dependencyID),
+                           static_cast<uint32_t>(dependencyIt->second.Type));
+                    return false;
+                }
+            }
+        }
+
+        std::function<bool(const UID &)> visit = [&](const UID &id) -> bool
+        {
+            auto &state = states.at(id);
+
+            if (state == EVisitState::Visiting)
+                return false;
+
+            if (state == EVisitState::Visited)
+                return true;
+
+            state = EVisitState::Visiting;
+
+            const auto &metadata = m_Assets.at(id);
+
+            for (const UID &dependencyID : metadata.Dependencies)
+            {
+                if (!visit(dependencyID))
+                {
+                    ME_LOG(LogAssetRegistry, Error, "Dependency cycle detected at asset {}", static_cast<uint64_t>(dependencyID));
+                    return false;
+                }
+            }
+
+            state = EVisitState::Visited;
+            return true;
+        };
+
+        for (const auto &[id, metadata] : m_Assets)
+        {
+            if (states.at(id) == EVisitState::Unvisited && !visit(id))
+                return false;
+        }
+
+        return true;
     }
 }

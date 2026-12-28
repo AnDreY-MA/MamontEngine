@@ -1,25 +1,26 @@
 ---@class Player : Script
-
 local Player = {
-	currentTransform = Vector3.new(0.0, 0.0, 0.0);
+    currentTransform = nil
 }
 
 local newPosition = Vector3.new(4.0, 10.0, -3.0)
 
-function Player:BeginPlay()
-	
-	local name = Player.Owner:GetTagComponent()
-	Log.Info(name.name)
+function Player:OnBegin()
+    Log.Info("OnBegin")
 
-	Player.currentTransform = Player.Owner:GetTransformComponent()
+    local tag = self.Owner:GetTagComponent()
+
+    Log.Info(tag.name)
+
+    self.currentTransform = self.Owner:GetTransformComponent()
 end
 
-function Player:Update(dt)
-	Player.currentTransform:SetPosition(newPosition)
+function Player:OnUpdate(deltaTime)
 
-	if Input.IsKeyPressed(Key.A) then
-		Log.Info("A pressed")
-	end
+end
+
+function Player:OnEnd()
+    Log.Info("OnEnd")
 end
 
 return Player

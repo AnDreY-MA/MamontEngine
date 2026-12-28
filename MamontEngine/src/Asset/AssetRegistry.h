@@ -15,11 +15,20 @@ namespace MamontEngine
         [[nodiscard]] const AssetMetaData *Find(const std::filesystem::path& inPath, std::string_view importKey) const;
         [[nodiscard]] const AssetMetaData *FindByCookedPath(const std::filesystem::path& inPath) const;
 
+        [[nodiscard]] std::span<const UID> GetDependencies(const UID &id) const;
+        [[nodiscard]] std::span<const UID> GetDependents(const UID &id) const;
+        [[nodiscard]] std::span<const UID> GetTransitiveDependencies(const UID &id) const;
+        [[nodiscard]] bool                 HasDependents(const UID &id) const;
+
+        [[nodiscard]] std::vector<const AssetMetaData *> GetAssetsByType(EAssetType type) const;
+
         bool Save(const std::filesystem::path &inPath) const;
 
         bool Load(const std::filesystem::path &inPath);
 
         inline bool Contains(const UID &id) const { return m_Assets.contains(id); }
+
+        [[nodiscard]] bool ValidateDependencies() const;
 
         inline void Clear()
         {
