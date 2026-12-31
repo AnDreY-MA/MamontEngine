@@ -1,5 +1,7 @@
 #pragma once
 
+#include <soloud/include/soloud.h>
+
 namespace SoLoud
 {
     class Soloud;
@@ -10,6 +12,8 @@ namespace MamontEngine
 {
     class Sound;
 
+    using SoundHandle = SoLoud::handle;
+
 	class AudioSystem
 	{
     public:
@@ -18,16 +22,22 @@ namespace MamontEngine
 
         void Update();
 
-		std::shared_ptr<Sound> PlaySound(std::string_view inFile, bool isLooping = false);
-        void StopSound(std::string_view inFile);
+		SoundHandle PlaySound(std::shared_ptr<Sound> sound, bool isLooping = false);
 
-        void StopAll();
+        void PauseSound(SoundHandle handle);
+        void ResumeSound(SoundHandle handle);
+        void StopSound(SoundHandle handle);
+
+        bool IsPlaying(SoundHandle handle) const;
+
         
         bool LoadSound(std::string_view inFilePath);
 
-	private:
-        std::unordered_map<std::string, std::shared_ptr<SoLoud::Wav>> m_Sounds;
+        void StopAll();
 
+	private:
         std::unique_ptr<SoLoud::Soloud> m_Soloud;
+
+        std::unordered_map<SoundHandle, std::shared_ptr<Sound>> m_ActiveSounds;
 	};
 }

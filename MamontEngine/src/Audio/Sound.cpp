@@ -3,9 +3,11 @@
 #include "Core/Engine.h"
 #include "Core/Log.h"
 #include "Audio/AudioSystem.h"
+#include "Asset/AssetImporter.h"
 
 namespace MamontEngine
 {
+    DEFINE_LOG_CATEGORY(LogSound);
     /*IMPLEMENT_REFLECT_OBJECT(Sound)
     {
         meta.base<Asset>();
@@ -18,28 +20,40 @@ namespace MamontEngine
         m_Type = EAssetType::Audio;
     }
 
-    Sound::Sound(std::string_view inFile, SoundHandle inHandle) 
-        : Asset(inFile), m_Handle(inHandle)
-    {
-        m_Type = EAssetType::Audio;
-    }
-
     Sound::~Sound()
     {
-        Log::Info("Sound desctruction");
     }
 
-    bool Sound::Load(std::string_view filePath)
+    bool Sound::Load(std::string_view inFilePath)
     {
-        m_FilePath = filePath.data();
-        const bool result = MEngine::Get().GetAudioSystem().LoadSound(filePath);
-        
-        if (result)
+        SoundData soundData{};
+
+        const std::filesystem::path filePath{inFilePath};
+
+        if (!AssetArchive::Load(filePath, EAssetType::Audio, soundData))
         {
-            m_Loaded = true;
+            ME_LOG(LogSound, Error, "Failed to load sound asset: {}", filePath.string());
+            return false;
         }
-        
-        return result;
+
+        if (soundData.Data.empty() || soundData.Data.size() > std::numeric_limits<unsigned int>::max())
+        {
+            ME_LOG(LogSound, Error, "Invalid sound data: {}", filePath.string());
+            return false;
+        }
+
+        const auto result = m_Wav.loadMem(soundData.Data.data(), static_cast<unsigned int>(soundData.Data.size()), true, false);
+
+        if (result != SoLoud::SO_NO_ERROR)
+        {
+            ME_LOG(LogSound, Error, "Failed to decode sound '{}': code {}", filePath.string(), static_cast<int>(result));
+            return false;
+        }
+
+        m_FilePath = filePath.generic_string();
+        m_Loaded   = true;
+
+        return true;
     }
 
 
