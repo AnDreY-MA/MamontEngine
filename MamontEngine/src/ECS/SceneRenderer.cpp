@@ -22,7 +22,7 @@
 #include "Utils/VkInitializers.h"
 #include "Utils/VkPipelines.h"
 #include "Components/BoxCollisionComponent.h"
-#include "Components/TagComponent.h"
+#include "Components/NameComponent.h"
 #include <print>
 namespace
 {
@@ -112,56 +112,20 @@ namespace MamontEngine
         DebugRenderer::ClearVertex();
 
         auto      &sceneRegistry = m_Scene->GetRegistry();
-        bool       hasAnotherView{false};
-        glm::mat4  view{glm::mat4(1.f)};
-        glm::mat4  projection{glm::mat4(1.f)};
-        const bool isSimulated = m_Scene->IsSimulated();
-        if (isSimulated)
+        
+        // Update Scene Data
         {
-            for (const auto &camerasView = sceneRegistry.view<const TransformComponent, CameraComponent>();
-                 auto &&[entity, transform, cameraComp] : camerasView.each())
-            {
-                if (cameraComp.IsViewTarget())
-                {
-                    auto &camera = cameraComp.GetCamera();
-                    if (m_ActiveCamera != camera)
-                    {
-                        m_ActiveCamera = camera;
-                    }
+            auto &cameraSystem = MEngine::Get().GetCameraSystem();
+            cameraSystem.Update(*m_Scene, inWindowExtent, inDeltaTime);
 
-                    m_SceneData.CameraPosition = transform.GetPosition();
-                    camera->SetPosition(transform.GetPosition());
-                    camera->SetRotation(transform.GetRotation());
-                    cameraComp.UpdateProj(inWindowExtent);
-                    view       = cameraComp.GetView();
-                    projection = cameraComp.GetProjection();
+            const auto &camera = cameraSystem.GetActiveCamera(*m_Scene);
 
-                    hasAnotherView = true;
-                    continue;
-                }
-            }
+            m_SceneData.View           = camera.GetViewMatrix();
+            m_SceneData.Proj           = camera.GetProjection();
+            m_SceneData.Viewproj       = m_SceneData.Proj * m_SceneData.View;
+            m_SceneData.CameraPosition = camera.GetPosition();
+            m_SceneData.FarPlane       = camera.GetFarClip();
         }
-
-        if (!hasAnotherView)
-        {
-            if (m_ActiveCamera != m_EditorCamera)
-            {
-                m_ActiveCamera = m_EditorCamera;
-            }
-
-            m_EditorCamera->Update(inDeltaTime);
-
-            m_EditorCamera->UpdateProjection(inWindowExtent);
-            view                       = m_EditorCamera->GetViewMatrix();
-            projection                 = m_EditorCamera->GetProjection();
-            m_SceneData.CameraPosition = m_EditorCamera->GetPosition();
-        }
-
-        m_SceneData.View     = view;
-        m_SceneData.Proj     = projection;
-        m_SceneData.Viewproj = projection * view;
-        // m_SceneData.NearPlane      = m_EditorCamera->GetNearClip();
-        m_SceneData.FarPlane = m_EditorCamera->GetFarClip();
 
         {
             const auto &viewDirectionLight = sceneRegistry.view<const DirectionLightComponent, const TransformComponent>();
@@ -230,8 +194,8 @@ namespace MamontEngine
             }
         }
 
-        auto meshes = sceneRegistry.view<MeshComponent, TransformComponent>();
-        for (auto &&[entity, meshComponent, transform] : meshes.each())
+        auto meshes = sceneRegistry.view<const MeshComponent, const TransformComponent>();
+        for (const auto &&[entity, meshComponent, transform] : meshes.each())
         {
             if (meshComponent.Mesh)
             {

@@ -68,11 +68,13 @@ namespace MamontEditor
                 ImGuizmo::SetDrawlist(ImGui::GetWindowDrawList());
                 ImGuizmo::SetRect(viewportPos.x, viewportPos.y, viewportSize.x, viewportSize.y);
 
-                const auto camera   = MEngine::Get().GetSceneRenderer()->GetCamera();
-                auto      &registry = MEngine::Get().GetScene()->GetRegistry();
+                const auto& scene = Editor::Get()->GetSceneContext();
 
-                const glm::mat4 camerView        = camera->GetViewMatrix();
-                glm::mat4       cameraProjection = camera->GetProjection();
+                const auto &camera   = MEngine::Get().GetCameraSystem().GetActiveCamera(*scene);
+                const auto &registry = scene->GetRegistry();
+
+                const glm::mat4 camerView        = camera.GetViewMatrix();
+                glm::mat4       cameraProjection = camera.GetProjection();
                 cameraProjection[1][1] *= -1.f;
 
                 auto &transformComponent = entitySelected.GetComponent<TransformComponent>();

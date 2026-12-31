@@ -1,17 +1,18 @@
 #pragma once
 
-#include "Camera.h"
-#include "FrameData.h"
-#include "Window.h"
-#include "ContextDevice.h"
-#include "Graphics/Renderer.h"
-#include "Graphics/ImGuiRenderer.h"
 #include <ECS/SceneRenderer.h>
-#include "ImGuiLayer.h"
-#include "Scripting/ScriptSystem.h"
-#include "Physics/PhysicsSystem.h"
+#include "Camera.h"
+#include "ContextDevice.h"
+#include "FrameData.h"
+#include "Graphics/ImGuiRenderer.h"
+#include "Graphics/Renderer.h"
 #include "Graphics/Resources/Materials/MaterialManager.h"
+#include "ImGuiLayer.h"
 #include "InputSystem.h"
+#include "Physics/PhysicsSystem.h"
+#include "Scripting/ScriptSystem.h"
+#include "Window.h"
+#include "CameraSystem.h"
 
 namespace MamontEngine
 {
@@ -28,8 +29,8 @@ namespace MamontEngine
         double FPS{0.0};
     };
 
-	class MEngine
-	{
+    class MEngine
+    {
     public:
         MEngine();
         ~MEngine();
@@ -37,23 +38,23 @@ namespace MamontEngine
         void Run();
         void Cleanup();
 
-        static MEngine& Get();
+        static MEngine &Get();
 
-        const TracyVkCtx& GetTracyContext() const
+        const TracyVkCtx &GetTracyContext() const
         {
             return m_ContextDevice->GetCurrentFrame().TracyContext;
         }
 
-        VkContextDevice& GetContextDevice()
+        VkContextDevice &GetContextDevice()
         {
             return *m_ContextDevice;
         }
-        const VkContextDevice &GetContextDevice() const 
+        const VkContextDevice &GetContextDevice() const
         {
             return *m_ContextDevice;
         }
 
-        const RenderStats& GetStats() const
+        const RenderStats &GetStats() const
         {
             return m_Renderer->GetStats();
         }
@@ -63,28 +64,34 @@ namespace MamontEngine
             return m_Renderer->GetGPUMemoryStats();
         }
 
-        std::shared_ptr<Scene>& GetScene()
+        std::shared_ptr<Scene> &GetScene()
         {
             return m_Scene;
         }
 
-        std::shared_ptr<SceneRenderer>& GetSceneRenderer() const
+        std::shared_ptr<SceneRenderer> &GetSceneRenderer() const
         {
             return m_Renderer->GetSceneRenderer();
         }
 
         void ReloadShaders();
 
-        const WindowCore* GetMainWindow() const
+        const WindowCore *GetMainWindow() const
         {
             return m_Window.get();
         }
 
-        inline HeroPhysics::PhysicsSystem* GetPhysicsSytem() const { return m_PhysicsSystem.get(); }
+        inline HeroPhysics::PhysicsSystem *GetPhysicsSytem() const
+        {
+            return m_PhysicsSystem.get();
+        }
 
-        inline ScriptSystem *GetScriptSystem() const { return m_ScriptSystem.get(); }
+        inline ScriptSystem *GetScriptSystem() const
+        {
+            return m_ScriptSystem.get();
+        }
 
-         AudioSystem &GetAudioSystem() const;
+        AudioSystem &GetAudioSystem() const;
 
         void PushGuiLayer(ImGuiLayer *inLayer);
 
@@ -94,25 +101,40 @@ namespace MamontEngine
             double FPS{0.f};
         };
 
-        inline const Stats &GetEngineStats() const { return m_Stats; }
+        inline const Stats &GetEngineStats() const
+        {
+            return m_Stats;
+        }
+
+        inline CameraSystem &GetCameraSystem()
+        {
+            return m_CameraSystem;
+        }
+
+        inline const CameraSystem &GetCameraSystem() const
+        {
+            return m_CameraSystem;
+        }
 
     private:
         void InitImgui();
         void UpdateScene(float inDeltaTime);
 
     private:
-        bool       m_IsInitialized{false};
-        bool       m_StopRendering{false};
-        bool       m_IsResizeRequested{false};
-        bool       m_IsFreezeRendering{false};
+        bool m_IsInitialized{false};
+        bool m_StopRendering{false};
+        bool m_IsResizeRequested{false};
+        bool m_IsFreezeRendering{false};
 
         std::shared_ptr<WindowCore> m_Window;
 
-        std::unique_ptr<Renderer>      m_Renderer;
-        std::shared_ptr<ImGuiLayer>    m_GuiLayer;
-        std::unique_ptr<Log>           m_Log;
-        std::unique_ptr<ScriptSystem>  m_ScriptSystem;
-        std::unique_ptr<InputSystem>     m_InputSystem;
+        CameraSystem m_CameraSystem;
+
+        std::unique_ptr<Renderer>     m_Renderer;
+        std::shared_ptr<ImGuiLayer>   m_GuiLayer;
+        std::unique_ptr<Log>          m_Log;
+        std::unique_ptr<ScriptSystem> m_ScriptSystem;
+        std::unique_ptr<InputSystem>  m_InputSystem;
 
         std::unique_ptr<AudioSystem> m_AudioSystem;
 
@@ -129,6 +151,6 @@ namespace MamontEngine
 
         Stats m_Stats;
 
-        TimeStep* m_TimeStep;
+        TimeStep *m_TimeStep;
     };
-}
+} // namespace MamontEngine

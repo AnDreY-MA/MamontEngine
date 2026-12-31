@@ -9,18 +9,6 @@ namespace MamontEngine
     {
         //meta.base<Component>();
         meta.data<&CameraComponent::m_IsViewTarget, entt::as_ref_t>("ViewTarget");
-
-        //ComponentRegistry::Instance().Register<CameraComponent>("Camera Component");
     }
     FINISH_REFLECT()
-
-    CameraComponent::CameraComponent()
-    {
-        m_Camera = std::make_shared<Camera>();
-    }
-
-    CameraComponent::~CameraComponent()
-    {
-
-    }
 }

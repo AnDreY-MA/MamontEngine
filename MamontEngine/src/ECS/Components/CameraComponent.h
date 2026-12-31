@@ -7,43 +7,46 @@
 namespace MamontEngine
 {
     struct CameraComponent : public Component
-	{
+    {
     private:
-        REFLECT()
+        REFLECT();
 
     public:
-        explicit CameraComponent();
-        ~CameraComponent();
+        CameraComponent() = default;
 
-		inline bool IsViewTarget() const { return m_IsViewTarget; }
-
-        inline glm::mat4 GetView() const { return m_Camera->GetViewMatrix(); }
-        inline glm::mat4 GetProjection() const { return m_Camera->GetProjection(); }
-
-        inline float GetNear() const { return m_Camera->GetNearClip(); }
-        inline float GetFar() const { return m_Camera->GetFarClip(); }
-
-        inline float GetFOV() const { return m_Camera->GetFOV(); } 
-
-        void SetFOV(float inFOV)
+        Camera &GetCamera()
         {
-            m_Camera->SetFOV(inFOV);
+            return m_Camera;
         }
-
-        void UpdateProj(const VkExtent2D &inWindowExtent)
-        {
-            m_Camera->UpdateProjection(inWindowExtent);
-        }
-
-        inline std::shared_ptr<Camera>& GetCamera()
+        const Camera &GetCamera() const noexcept
         {
             return m_Camera;
         }
 
-	private:
-        std::shared_ptr<Camera> m_Camera;
+        bool IsViewTarget() const noexcept
+        {
+            return m_IsViewTarget;
+        }
 
-		bool m_IsViewTarget{false};
+        void SetViewTarget(bool inValue) noexcept
+        {
+            m_IsViewTarget = inValue;
+        }
+
+        void SetPosition(const glm::vec3 &inPosition)
+        {
+            m_Camera.SetPosition(inPosition);
+        }
+
+        void SetRotation(const glm::quat &inRotation)
+        {
+            m_Camera.SetRotation(inRotation);
+        }
+
+    private:
+        Camera m_Camera;
+
+        bool m_IsViewTarget{false};
 
         friend class cereal::access;
 
@@ -52,5 +55,5 @@ namespace MamontEngine
         {
             ar(cereal::make_nvp("ViewTarget", m_IsViewTarget));
         }
-	};
+    };
 }
