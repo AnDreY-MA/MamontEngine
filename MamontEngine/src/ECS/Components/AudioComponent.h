@@ -1,6 +1,9 @@
 #pragma once
 
 #include "ECS/Components/Component.h"
+#include "Asset/AssetHandle.h"
+#include "Audio/AudioSystem.h"
+#include "Audio/Sound.h"
 
 namespace MamontEngine
 {
@@ -16,15 +19,28 @@ namespace MamontEngine
         AudioComponent();
         ~AudioComponent();
 
+        bool LoadSound();
+
         void Play();
         void Pause();
         void Stop();
 
-	private:
-        AudioSystem           &m_AudioSystem;
+        void SetLooping(bool inValue);
 
-        std::shared_ptr<Sound> m_Sound;
+        bool IsPlaying() const;
+
+        AssetHandle<Sound> SoundAsset;
+        SoundHandle        m_PlaybackHandle{};
 
         bool IsLoop{false};
 	};
+}
+
+namespace cereal
+{
+    template<typename Archive>
+    void serialize(Archive& ar, MamontEngine::AudioComponent& component)
+    {
+        ar(component.SoundAsset, component.IsLoop);
+    }
 }

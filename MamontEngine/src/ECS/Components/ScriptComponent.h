@@ -11,14 +11,14 @@ namespace MamontEngine
     class Script;
 
 	struct ScriptComponent : public Component
-	{
+    {
         REFLECT()
     public:
-        ScriptComponent() = default;
-        ~ScriptComponent()         = default;
+        ScriptComponent()  = default;
+        ~ScriptComponent() = default;
 
         AssetHandle<Script> ScriptAsset;
-	};
+    };
 }
 
 namespace cereal
