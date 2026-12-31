@@ -15,8 +15,9 @@
 #include <fastgltf/tools.hpp>
 #include <fastgltf/parser.hpp>
 #include <fastgltf/glm_element_traits.hpp>
-
 #include "stb_image.h"
+
+#include <Audio/Sound.h>
 
 namespace
 {
@@ -612,6 +613,8 @@ namespace MamontEngine
 
         if (ModelImporter::CanImport(inSourcePath))
             return ModelImporter::Import(inSourcePath, inOutputDirectory);
+        else if (SoundImporter::CanImport(inSourcePath))
+            return SoundImporter::Import(inSourcePath, inOutputDirectory);
 
         ME_LOG(LogAssetImporter, Error, "No importer found for file {}", inSourcePath.string());
 
@@ -1420,6 +1423,78 @@ namespace MamontEngine
         return metadata;
     }
 
+    bool SoundImporter::CanImport(const std::filesystem::path &inPath)
+    {
+        const std::string extension = GetLowercaseExtension(inPath);
+        return extension == ".ogg" || extension == ".wav" || extension == ".mp3" || extension == ".flac";
+    }
+
+    std::optional<AssetImportResult> SoundImporter::Import(const std::filesystem::path &inSourcePath, const std::filesystem::path &inOutputDirectory)
+    {
+        std::ifstream file(inSourcePath, std::ios::binary | std::ios::ate);
+
+        if (!file.is_open())
+        {
+            ME_LOG(LogAssetImporter, Error, "Failed to open sound: {}", inSourcePath.string());
+            return std::nullopt;
+        }
+
+        const auto fileSize = file.tellg();
+
+        if (fileSize <= 0 || fileSize > std::numeric_limits<unsigned int>::max())
+        {
+            ME_LOG(LogAssetImporter, Error, "Invalid sound file size: {}", inSourcePath.string());
+
+            return std::nullopt;
+        }
+
+        SoundData soundData{};
+        soundData.Data.resize(static_cast<size_t>(fileSize));
+
+        file.seekg(0, std::ios::beg);
+
+        if (!file.read(reinterpret_cast<char *>(soundData.Data.data()), static_cast<std::streamsize>(fileSize)))
+        {
+            ME_LOG(LogAssetImporter, Error, "Failed to read sound: {}", inSourcePath.string());
+
+            return std::nullopt;
+        }
+
+        {
+            SoLoud::Wav validator;
+            const auto validatorResult = validator.loadMem(soundData.Data.data(), static_cast<unsigned int>(soundData.Data.size()), false, false);
+
+            if (validatorResult != SoLoud::SO_NO_ERROR)
+            {
+                ME_LOG(LogAssetImporter, Error, "Invalid sound '{}': code {}", inSourcePath.string(), static_cast<int>(validatorResult));
+                return std::nullopt;
+            }
+        }
+
+        const UID assetID;
+
+        const auto cookedPath = inOutputDirectory / fmt::format("S_{}.msound", inSourcePath.stem().string());
+
+        if (!AssetArchive::Save(cookedPath, EAssetType::Audio, assetID, soundData))
+        {
+            return std::nullopt;
+        }
+
+        AssetMetaData metadata{
+            .ID         = assetID,
+            .Type       = EAssetType::Audio,
+            .SourcePath = inSourcePath,
+            .CookedPath = cookedPath,
+            .Version    = 1,
+            .ImportKey  = "sound"
+        };
+
+        AssetImportResult result;
+        result.emplace_back(std::move(metadata));
+
+        return result;
+    }
+
 } // namespace MamontEngine
 
 template bool MamontEngine::AssetArchive::Load<MamontEngine::ModelData>(const std::filesystem::path &inPath,
@@ -1435,5 +1510,10 @@ template bool MamontEngine::AssetArchive::Load<MamontEngine::MaterialData>(const
 template bool MamontEngine::AssetArchive::Load<MamontEngine::TextureData>(const std::filesystem::path &inPath,
                                                                           MamontEngine::EAssetType     inExpectedType,
                                                                           MamontEngine::TextureData   &outData,
+                                                                          std::optional<uint64_t>      inExpectedUID,
+                                                                          std::string                 *outError);
+template bool MamontEngine::AssetArchive::Load<MamontEngine::SoundData>(const std::filesystem::path &inPath,
+                                                                          MamontEngine::EAssetType     inExpectedType,
+                                                                          MamontEngine::SoundData   &outData,
                                                                           std::optional<uint64_t>      inExpectedUID,
                                                                           std::string                 *outError);

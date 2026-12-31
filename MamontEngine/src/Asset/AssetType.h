@@ -12,7 +12,6 @@ namespace MamontEngine
         Script,
         Shader
     };
-
     
     [[nodiscard]] constexpr bool RequiresCooking(EAssetType type) noexcept
     {
@@ -25,4 +24,10 @@ namespace MamontEngine
                 return true;
         }
     }
+
+    /*std::vector<std::string> GetExtensions(EAssetType type) noexcept
+    {
+        std::vector<std::string> outExtensions;
+        return outExtensions;
+    }*/
 }

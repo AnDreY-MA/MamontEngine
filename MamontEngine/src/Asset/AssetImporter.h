@@ -74,6 +74,14 @@ namespace MamontEngine
         static std::optional<AssetMetaData> Import(const TextureData &data, const AssetImportContext &context, UID assetID, std::string importKey);
     };
 
+    class SoundImporter
+    {
+    public:
+        static bool CanImport(const std::filesystem::path &inPath);
+
+        static std::optional<AssetImportResult> Import(const std::filesystem::path &inSourcePath, const std::filesystem::path &inOutputDirectory);
+    };
+
     class AssetArchive
     {
     public:

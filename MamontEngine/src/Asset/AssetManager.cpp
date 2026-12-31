@@ -12,6 +12,7 @@
 #include <Graphics/Resources/Materials/Material.h>
 
 #include "Scripting/Script.h"
+#include <Audio/Sound.h>
 
 
 namespace
@@ -59,6 +60,11 @@ namespace MamontEngine
     struct AssetTraits<Script>
     {
         static constexpr std::string_view ImportKey = "script";
+    };
+    template <>
+    struct AssetTraits<Sound>
+    {
+        static constexpr std::string_view ImportKey = "sound";
     };
 
     void AssetManager::Init(const std::filesystem::path &inPath)
@@ -334,7 +340,7 @@ namespace MamontEngine
                 //outExtensions.push_back(".gltf");
                 break;
             case EAssetType::Audio:
-                outExtensions.push_back(".ogg");
+                outExtensions.push_back(".msound");
                 break;
             case EAssetType::Script:
                 outExtensions.push_back(".lua");
@@ -378,3 +384,5 @@ template std::shared_ptr<MamontEngine::Texture> MamontEngine::AssetManager::Load
 template std::shared_ptr<MamontEngine::Texture> MamontEngine::AssetManager::LoadAsset<MamontEngine::Texture>(const UID &id);
 template std::shared_ptr<MamontEngine::Script>   MamontEngine::AssetManager::LoadAsset<MamontEngine::Script>(std::string_view);
 template std::shared_ptr<MamontEngine::Script>   MamontEngine::AssetManager::LoadAsset<MamontEngine::Script>(const UID &id);
+template std::shared_ptr<MamontEngine::Sound>    MamontEngine::AssetManager::LoadAsset<MamontEngine::Sound>(std::string_view);
+template std::shared_ptr<MamontEngine::Sound>    MamontEngine::AssetManager::LoadAsset<MamontEngine::Sound>(const UID &id);
