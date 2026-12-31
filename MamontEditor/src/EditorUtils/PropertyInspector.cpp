@@ -13,6 +13,7 @@
 #include <entt/meta/factory.hpp>
 #include <entt/meta/meta.hpp>
 #include "Scripting/Script.h"
+#include <Audio/Sound.h>
 
 namespace MamontEditor
 {
@@ -97,6 +98,7 @@ namespace MamontEditor
         using namespace MamontEngine;
         RegisterAssetInspector<Model>();
         RegisterAssetInspector<Script>();
+        RegisterAssetInspector<Sound>();
        // RegisterAssetInspector<Material>();
         //RegisterAssetInspector<Texture>();
     }

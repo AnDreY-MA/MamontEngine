@@ -31,7 +31,7 @@ namespace
             return EAssetType::Script;
         if (extension == ".glsl" || extension == ".frag" || extension == ".vert")
             return EAssetType::Shader;
-        if (extension == ".ogg")
+        if (extension == ".msound")
             return EAssetType::Audio;
 
         return EAssetType::None; 

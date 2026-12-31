@@ -1,7 +1,7 @@
 #include "SceneHierarchyPanel.h"
 #include "Core/Engine.h"
 
-#include <ECS/Components/TagComponent.h>
+#include <ECS/Components/NameComponent.h>
 #include "imgui/imgui.h"
 #include "imgui/imgui_internal.h"
 #include "Graphics/Resources/Models/Mesh.h"
@@ -96,7 +96,7 @@ namespace MamontEditor
 
     void SceneHierarchyPanel::DrawEntityNode(MamontEngine::Entity& inEntity)
     {
-        const auto &tag = inEntity.GetComponent<MamontEngine::TagComponent>().Tag;
+        const auto &tag = inEntity.GetComponent<MamontEngine::NameComponent>().Name;
 
         ImGuiTreeNodeFlags flags = (m_SelectedEntity == inEntity) ? ImGuiTreeNodeFlags_Selected : 0;
         flags |= ImGuiTreeNodeFlags_OpenOnArrow;

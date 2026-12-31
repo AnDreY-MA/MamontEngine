@@ -4,7 +4,7 @@
 
 #include "imgui/imgui.h"
 #include "imgui/imgui_internal.h"
-#include <ECS/Components/TagComponent.h>
+#include <ECS/Components/NameComponent.h>
 #include <ECS/Components/TransformComponent.h>
 #include <ECS/Entity.h>
 #include "UI/UI.h"
@@ -138,10 +138,10 @@ namespace MamontEditor
 
         ImGui::PushItemWidth(-1.0f);
 
-        if (entity.HasComponent<TagComponent>())
+        if (entity.HasComponent<NameComponent>())
         {
-            auto &tagComponent = entity.GetComponent<TagComponent>();
-            MUI::InputText("##Tag", &tagComponent.Tag, 100, ImGuiInputTextFlags_EnterReturnsTrue);
+            auto &tagComponent = entity.GetComponent<NameComponent>();
+            MUI::InputText("##Tag", &tagComponent.Name, 100, ImGuiInputTextFlags_EnterReturnsTrue);
         }
 
         ImGui::PopItemWidth();
