@@ -25,6 +25,11 @@ namespace MamontEngine
             return m_Asset.get();
 		}
 
+		[[nodiscard]] std::shared_ptr<T> GetShared() const noexcept
+		{
+            return m_Asset;
+		}
+
         bool IsLoaded() const noexcept
         {
             return m_Asset && m_Asset->IsLoaded();
