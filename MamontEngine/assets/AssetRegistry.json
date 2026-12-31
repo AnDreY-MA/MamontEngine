@@ -83,6 +83,16 @@
                 "CookedPath": "",
                 "ImportKey": "script",
                 "Dependencies": []
+            },
+            {
+                "ID": {
+                    "value0": 18362250252279406145
+                },
+                "Type": 2,
+                "SourcePath": "D:/Repos/MamontEngine/MamontEngine/assets/music.ogg",
+                "CookedPath": "D:/Repos/MamontEngine/MamontEngine/assets/S_music.msound",
+                "ImportKey": "sound",
+                "Dependencies": []
             }
         ]
     }

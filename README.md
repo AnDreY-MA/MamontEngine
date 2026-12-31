@@ -7,9 +7,12 @@
 - GLTF model loading
 - ECS Integration
 - Save/Load scene
-- Cascade Shadow Mapping
+- Direction, point, spot lights
 - Physically Based Rendering
-- Bindless Model Textures
+- Bindless Textures
+- Asset System
+- Lua Scripting
+- Shaders hot reload
 
 ## Dependencies
 - Vulkan SDK (1.4)
@@ -24,3 +27,4 @@
 - Stb
 - Vma
 - SoLoud
+- shaderc
