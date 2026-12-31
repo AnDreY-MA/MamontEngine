@@ -11,21 +11,18 @@ namespace MamontEngine
 
         m_Owner = owner;
 
-        sol::protected_function_result result = luaState.safe_script(script.GetSource(), m_Environment, sol::script_pass_on_error);
+        const sol::protected_function_result result = luaState.safe_script(script.GetSource(), m_Environment, sol::script_pass_on_error);
 
         if (!result.valid())
         {
             sol::error error = result;
-
             ME_LOG(LogScriptInstance, Error, "Failed to execute script: {}", error.what());
-
             return false;
         }
 
         if (result.return_count() != 1 || !result.get<sol::object>().is<sol::table>())
         {
             ME_LOG(LogScriptInstance, Error, "Script must return a table");
-
             return false;
         }
 

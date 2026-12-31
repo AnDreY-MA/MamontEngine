@@ -2,7 +2,7 @@
 #include <sol/sol.hpp>
 #include "Core/Log.h"
 #include "ECS/Entity.h"
-#include <ECS/Components/TagComponent.h>
+#include <ECS/Components/NameComponent.h>
 #include <ECS/Components/ScriptComponent.h>
 #include <ECS/Components/MeshComponent.h>
 #include <ECS/Components/TransformComponent.h>
@@ -12,15 +12,55 @@
 
 #include "Asset/AssetManager.h"
 
-#define REGISTER_COMPONENT_ECS(luaState, component) \
-    {                                                \
-        using namespace entt;                                                           \
-        using namespace MamontEngine;                                                    \
-        auto entType = luaState["Entity"].get_or_create<sol::usertype<MamontEngine::Entity>>();    \
-        entType.set_function("Add" #component, &Entity::AddComponent<component>);   \
-        entType.set_function("Remove" #component, &Entity::RemoveComponent<component>);   \
-        entType.set_function("Get" #component, &Entity::GetComponent<component>);         \
+#define REGISTER_COMPONENT_ECS(luaState, component)                                                                                                            \
+    {                                                                                                                                                          \
+        using namespace entt;                                                                                                                                  \
+        using namespace MamontEngine;                                                                                                                          \
+        auto entType = luaState["Entity"].get_or_create<sol::usertype<MamontEngine::Entity>>();                                                                \
+        entType.set_function("Add" #component, &Entity::AddComponent<component>);                                                                              \
+        entType.set_function("Remove" #component, &Entity::RemoveComponent<component>);                                                                        \
+        entType.set_function("Get" #component, &Entity::GetComponent<component>);                                                                              \
     }
+
+namespace
+{
+    template <typename T>
+    void BindEntityComponent(sol::usertype<MamontEngine::Entity> &entityType, std::string_view componentName)
+    {
+        using namespace MamontEngine;
+        const std::string name{componentName};
+
+        entityType.set_function("Has" + name, [](Entity &entity) -> bool { return entity && entity.HasComponent<T>(); });
+
+        entityType.set_function("Get" + name,
+                                [](Entity &entity) -> T *
+                                {
+                                    if (!entity || !entity.HasComponent<T>())
+                                        return nullptr;
+
+                                    return &entity.GetComponent<T>();
+                                });
+
+        entityType.set_function("Add" + name,
+                                [](Entity &entity) -> T *
+                                {
+                                    if (!entity || entity.HasComponent<T>())
+                                        return nullptr;
+
+                                    return &entity.AddComponent<T>();
+                                });
+
+        entityType.set_function("Remove" + name,
+                                [](Entity &entity) -> bool
+                                {
+                                    if (!entity || !entity.HasComponent<T>())
+                                        return false;
+
+                                    entity.RemoveComponent<T>();
+                                    return true;
+                                });
+    }
+}
 
 namespace
 {
@@ -73,11 +113,11 @@ namespace
         using namespace MamontEngine;
         entt::entity resutlEntity = entt::null;
         const auto        &registry = scene->GetRegistry();
-        const auto& tagView = registry.view<TagComponent>();
+        const auto& tagView = registry.view<NameComponent>();
 
         for (const auto&& [entity, tagComponent] : tagView.each())
         {
-            if (name == tagComponent.Tag)
+            if (name == tagComponent.Name)
             {
                 resutlEntity = entity;
                 break;
@@ -104,28 +144,32 @@ namespace
         entityType.set_function("Destroy", &MamontEngine::Entity::Destroy);
         entityType.set_function("GetChildren", &MamontEngine::Entity::GetChildrenTemp);
 
-        sol::usertype<TagComponent> nameComponent_type = state.new_usertype<TagComponent>("NameComponent");
-        nameComponent_type["name"]                     = &TagComponent::Tag;
-        REGISTER_COMPONENT_ECS(state, TagComponent);
+        sol::usertype<NameComponent> nameComponent_type = state.new_usertype<NameComponent>("NameComponent");
+        nameComponent_type["name"]                     = &NameComponent::Name;
+        REGISTER_COMPONENT_ECS(state, NameComponent);
 
         sol::usertype<ScriptComponent> scriptComponent_type = state.new_usertype<ScriptComponent>("ScriptComponent");
         //scriptComponent_type.set_function("GetOwner", &ScriptComponent::GetOwner);
         REGISTER_COMPONENT_ECS(state, ScriptComponent);
 
-        sol::usertype<TransformComponent> transformComponent_type = state.new_usertype<TransformComponent>("TransformComponent");
-        transformComponent_type.set_function("SetPosition", &TransformComponent::SetPosition);
-        transformComponent_type.set_function("GetPosition", &TransformComponent::GetPosition);
-        transformComponent_type.set_function("SetScale", &TransformComponent::SetScale);
-        transformComponent_type.set_function("GetScale", &TransformComponent::GetScale);
-        REGISTER_COMPONENT_ECS(state, TransformComponent);
+        // TransformComponent
+        state.new_usertype<TransformComponent>("TransformComponent",
+                                               sol::no_constructor,
+                                               "SetPosition",
+                                               &TransformComponent::SetPosition,
+                                               "GetPosition",
+                                               &TransformComponent::GetPosition,
+                                               "SetScale",
+                                               &TransformComponent::SetScale,
+                                               "GetScale",
+                                               &TransformComponent::GetScale);
+        //REGISTER_COMPONENT_ECS(state, TransformComponent);
+        BindEntityComponent<TransformComponent>(entityType, "TransformComponent");
 
         sol::usertype<MeshComponent> meshComponent_type = state.new_usertype<MeshComponent>("MeshComponent");
         REGISTER_COMPONENT_ECS(state, MeshComponent);
 
         sol::usertype<CameraComponent> cameraComponent_type = state.new_usertype<CameraComponent>("CameraComponent");
-        cameraComponent_type.set_function("GetFOV", &CameraComponent::GetFOV);
-        cameraComponent_type.set_function("GetNear", &CameraComponent::GetNear);
-        cameraComponent_type.set_function("GetFar", &CameraComponent::GetFar);
 
         REGISTER_COMPONENT_ECS(state, CameraComponent);
         
@@ -137,7 +181,6 @@ namespace
         audioComponent_type.set_function("Pause", &AudioComponent::Pause);
         audioComponent_type.set_function("Stop", &AudioComponent::Stop);
         REGISTER_COMPONENT_ECS(state, AudioComponent);
-
     }
 
     void BindInput(sol::state& state)
@@ -319,9 +362,7 @@ namespace MamontEngine
 
         auto &runtime = it->second;
 
-        ProcessPendingOperations(scene, runtime);
-
-        ME_LOG(LogScriptSystem, Info, "OnSceneUpdate: instances: {}", runtime.Instances.size());
+        //ProcessPendingOperations(scene, runtime);
 
         for (auto &[entity, instance] : runtime.Instances)
         {
@@ -332,7 +373,7 @@ namespace MamontEngine
 
         }
 
-        ProcessPendingOperations(scene, runtime);
+        //ProcessPendingOperations(scene, runtime);
     }
 
     void ScriptSystem::OnSceneStop(Scene &scene)
@@ -349,6 +390,7 @@ namespace MamontEngine
             instance.EndPlay();
         }
     }
+    
     void ScriptSystem::OnScriptAdded(Scene &scene, entt::entity entity)
     {
         const auto it = m_Scenes.find(&scene);

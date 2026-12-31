@@ -22,7 +22,7 @@
 #include "Physics/PhysicsSystem.h"
 
 #include "ECS/Components/IDComponent.h"
-#include "ECS/Components/TagComponent.h"
+#include "ECS/Components/NameComponent.h"
 #include "ECS/Components/Hierarchy.h"
 #include "ECS/Components/TransformComponent.h"
 #include "ECS/Components/MeshComponent.h"
@@ -76,7 +76,7 @@ IMPLEMENT_META_INIT(glm)
 FINISH_REFLECT()
 
 
-#define ALL_COMPONENTS(serializer) get<IDComponent>(serializer).get<TagComponent>(serializer).get<TransformComponent>(serializer) \
+#define ALL_COMPONENTS(serializer) get<IDComponent>(serializer).get<NameComponent>(serializer).get<TransformComponent>(serializer) \
         .get<MeshComponent>(serializer)                                                                                                                    \
             .get<DirectionLightComponent>(serializer)                                                                                                          \
             .get<PointLightComponent>(serializer)     \
@@ -263,6 +263,12 @@ namespace MamontEngine
 
         }
 
+        auto audioView = m_Registry.view<AudioComponent>();
+        for (auto&& [entity, audioComponent] : audioView.each())
+        {
+            audioComponent.Play();
+        }
+
 
         MEngine::Get().GetScriptSystem()->OnSceneStart(*this);
 
@@ -290,7 +296,7 @@ namespace MamontEngine
 
         if (!m_Registry.storage<entt::entity>().contains(inEntity))
         {
-            fmt::println("Entity {} not in registry storage", inEntity.GetComponent<TagComponent>().Tag);
+            fmt::println("Entity {} not in registry storage", inEntity.GetComponent<NameComponent>().Name);
             return;
         }
 
@@ -309,7 +315,7 @@ namespace MamontEngine
     {
         Entity entity = {m_Registry.create(), this};
         entity.AddComponent<IDComponent>().ID = inId;
-        entity.AddComponent<TagComponent>(inName.empty() ? "Enity" : inName);
+        entity.AddComponent<NameComponent>(inName.empty() ? "Enity" : inName);
         entity.AddComponent<TransformComponent>();
 
         Log::Info("Created entity {}", inName);

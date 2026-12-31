@@ -2,7 +2,7 @@
 #include "Core/Log.h"
 #include "ECS/Components/RigidbodyComponent.h"
 #include "ECS/Components/TransformComponent.h"
-#include "ECS/Components/TagComponent.h"
+#include "ECS/Components/NameComponent.h"
 #include "Physics/Body/Rigidbody.h"
 #include "Physics/Collision/CollisionShape.h"
 #include "Physics/Collision/Broadphase/BruteForceBroadphase.h"

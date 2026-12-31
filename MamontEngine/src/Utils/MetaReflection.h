@@ -12,9 +12,9 @@ private:                                                                        
         static inline int id = InitTypeReflect();                                                                                                              \
     }
 
-#define REFLECT_ENUM(TYPE)\
-    namespace ENUM_REFLECTS::TYPE_##TYPE \
+#define REFLECT_ENUM(TYPE)                                                                                                                                     \
+    namespace ENUM_REFLECTS::TYPE_##TYPE                                                                                                                       \
     {                                                                                                                                                          \
-        int InitTypeReflect();\
-        static int id = InitTypeReflect();\
-    }   
+        int        InitTypeReflect();                                                                                                                          \
+        static int id = InitTypeReflect();                                                                                                                     \
+    }
